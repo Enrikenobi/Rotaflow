@@ -1,6 +1,10 @@
-# RotaFlow
+# Igarapé (antigo RotaFlow)
 
 Plataforma piloto de mobilidade corporativa e fretamento. Versão 2.1.1.
+
+**Igarapé** vem do Tupi *ygara* (canoa) + *apé* (caminho): “caminho de canoa”. A identidade visual usa a paleta Mata `#0f4c3a`, Rio Negro `#1a1714`, Solimões `#c8a06a`, Tucumã `#f29e1f` (ação), Urucum `#d2452a` (alerta), Açaí `#4b1f3f`, Várzea `#f6f1e6` e Igapó `#e9efe4`, com as fontes Sora (títulos), Atkinson Hyperlegible Next (texto) e JetBrains Mono (códigos). Os tokens ficam em `public/brand.css`; logo em `public/logo.svg` e ícones do app em `public/icons/`.
+
+Nomes internos (tabelas `rf_*`, variável `ROTAFLOW_CREATE_KEY`, chaves de sessão) foram mantidos para não quebrar o deploy nem sessões existentes.
 
 ## Portais
 
