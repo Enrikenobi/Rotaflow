@@ -222,6 +222,8 @@ function initMap() {
   L.tileLayer(S.mapCfg?.tiles || "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: S.mapCfg?.tiles ? S.mapCfg.attribution : "© OpenStreetMap",
+    // O site usa no-referrer; o OpenStreetMap recusa tiles sem Referer. Enviamos só a origem.
+    referrerPolicy: "strict-origin-when-cross-origin",
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on("dragstart zoomstart", (e) => {

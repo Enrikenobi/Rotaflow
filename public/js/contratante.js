@@ -45,7 +45,9 @@ const metric = (a, b) => '<div class="metric"><small>' + a + "</small><b>" + E(b
     head.map((x) => "<th>" + x + "</th>").join("") +
     "</tr></thead><tbody>" +
     (rows.length
-      ? rows.map((r) => "<tr>" + r.map((x) => "<td>" + E(x) + "</td>").join("") + "</tr>").join("")
+      ? rows
+          .map((r) => "<tr>" + r.map((x, i) => '<td data-label="' + E(head[i]) + '">' + E(x) + "</td>").join("") + "</tr>")
+          .join("")
       : '<tr><td colspan="' + head.length + '">Nenhum registro.</td></tr>') +
     "</tbody></table></div>";
 function login() {
@@ -111,6 +113,8 @@ function render() {
       L.tileLayer(mapCfg?.tiles || "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: mapCfg?.tiles ? mapCfg.attribution : "© OpenStreetMap contributors",
+        // O site usa no-referrer; o OpenStreetMap recusa tiles sem Referer. Enviamos só a origem.
+        referrerPolicy: "strict-origin-when-cross-origin",
       }).addTo(map);
       layer = L.layerGroup().addTo(map);
       map.on("dragstart", () => {

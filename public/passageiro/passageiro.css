@@ -910,3 +910,23 @@ textarea {
     bottom: 20px;
   }
 }
+
+/* v2.6: aba ativa com a mesma "pílula" do painel de gestão */
+.tabs button:not(.board-tab) span.icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 30px;
+  border-radius: 99px;
+  transition: background-color 0.15s;
+}
+.tabs button[aria-current="page"]:not(.board-tab) span.icon {
+  background: var(--igapo, #e9efe4);
+}
+:root[data-theme="dark"] .tabs button[aria-current="page"]:not(.board-tab) span.icon {
+  background: #1f2b25;
+}
+.tabs button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
