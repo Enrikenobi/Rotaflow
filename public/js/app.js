@@ -201,8 +201,13 @@ function initMap() {
   }
   $("#map").textContent = "";
   map = L.map("map", { preferCanvas: true }).setView([-3.1, -60.0], 12);
-  L.tileLayer(mapCfg?.tiles || "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  // Mapbox (ou outro provedor) quando configurado no servidor; senão OpenStreetMap.
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  if (mapCfg?.tilesDark) $("#map").classList.add("map-own-dark");
+  L.tileLayer(mapCfg?.tiles ? (dark && mapCfg.tilesDark) || mapCfg.tiles : "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
+    tileSize: mapCfg?.tileSize || 256,
+    zoomOffset: mapCfg?.zoomOffset || 0,
     attribution: mapCfg?.tiles ? mapCfg.attribution : "© OpenStreetMap contributors",
     // O site usa no-referrer; o OpenStreetMap recusa tiles sem Referer. Enviamos só a origem.
     referrerPolicy: "strict-origin-when-cross-origin",

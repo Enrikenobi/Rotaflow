@@ -3,6 +3,7 @@ import { VERSION } from "../util.js";
 import * as admin from "./admin.js";
 import * as auth from "./auth.js";
 import * as boarding from "./boarding.js";
+import { eta } from "./eta.js";
 import { mapConfig } from "../routing.js";
 import * as trips from "./trips.js";
 
@@ -25,6 +26,7 @@ const ROUTES = {
   position: { fn: trips.position, trip: true },
   checkin: { fn: trips.checkin, trip: true },
   incident: { fn: trips.incident, trip: true },
+  eta: { fn: (ctx) => eta(ctx), trip: true },
 };
 
 async function authenticated(ctx) {

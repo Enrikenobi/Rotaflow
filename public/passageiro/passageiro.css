@@ -824,19 +824,47 @@ textarea {
   font-family: var(--body);
   background: var(--soft);
 }
-.bus {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
-  border: 2px solid #fff;
-  background: var(--mata);
-  box-shadow: 0 4px 12px #1a171450;
+/* Ônibus: quadrado da marca com uma seta que gira para onde ele está indo. */
+.busm {
+  position: relative;
+  width: 48px;
+  height: 48px;
   display: grid;
   place-items: center;
 }
+.busm .hd {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: transform 0.6s ease, opacity 0.3s;
+}
+.busm .hd.on {
+  opacity: 1;
+}
+.busm .hd i {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  margin-left: -7px;
+  border: 7px solid transparent;
+  border-top: 0;
+  border-bottom: 10px solid var(--mata);
+  filter: drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff);
+}
+.bus {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 2.5px solid #fff;
+  background: var(--mata);
+  box-shadow: 0 6px 16px #1a171455, 0 1px 3px #1a171440;
+  display: grid;
+  place-items: center;
+  transition: background 0.4s;
+}
 .bus svg {
-  width: 23px;
-  height: 23px;
+  width: 22px;
+  height: 22px;
 }
 .bus.stale {
   background: #e08a0b;
@@ -844,10 +872,75 @@ textarea {
 .bus.offline {
   background: #8a8278;
 }
-.bus.mine {
-  outline: 3px solid var(--tucuma);
+.busm:has(.bus.stale) .hd i {
+  border-bottom-color: #e08a0b;
 }
-:root[data-theme="dark"] .leaflet-tile-pane {
+.busm:has(.bus.offline) .hd {
+  opacity: 0;
+}
+:root[data-theme="dark"] .bus {
+  border-color: #e8c48f;
+}
+:root[data-theme="dark"] .busm .hd i {
+  border-bottom-color: #e8c48f;
+  filter: none;
+}
+/* Seu ponto ou você: pino laranja com um pulso leve. */
+.pin {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--tucuma);
+  border: 4px solid #fff;
+  box-shadow: 0 2px 8px #1a171455;
+}
+:root[data-theme="dark"] .pin {
+  border-color: #1a1714;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pin {
+    animation: pin 2.4s ease-out infinite;
+  }
+}
+@keyframes pin {
+  0% {
+    box-shadow: 0 2px 8px #1a171455, 0 0 0 0 #f29e1f88;
+  }
+  70%,
+  100% {
+    box-shadow: 0 2px 8px #1a171455, 0 0 0 16px #f29e1f00;
+  }
+}
+/* Selo de trânsito no cartão da chegada. */
+.eta .traffic {
+  font-weight: 700;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.eta .traffic::before {
+  content: "";
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background: #6fe0a6;
+}
+.eta .traffic.slow::before {
+  background: var(--tucuma);
+}
+.eta.arriving .traffic::before {
+  background: var(--mata);
+}
+/* Sem mapa próprio: o OpenStreetMap ganha tons mais calmos (e uma versão noturna). */
+.map-osm .leaflet-tile-pane {
+  filter: saturate(0.45) sepia(0.12) contrast(0.95) brightness(1.03);
+}
+:root[data-theme="dark"] .map-osm .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) saturate(0.35) brightness(0.85) contrast(0.9);
+}
+/* Mapa próprio sem versão escura (MAP_TILE_URL): só escurece. */
+:root[data-theme="dark"] .leaflet-container:not(.map-osm):not(.map-own-dark) .leaflet-tile-pane {
   filter: brightness(0.7) contrast(1.15) saturate(0.7);
 }
 :root[data-theme="dark"] .leaflet-control-zoom a,

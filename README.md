@@ -55,6 +55,7 @@ Em Frota, o administrador gera o QR de embarque de cada veículo e imprime o car
 ## Mapa próprio e rotas pelas ruas (opcionais)
 
 - `MAP_TILE_URL` e `MAP_ATTRIBUTION`: tiles de um provedor (MapTiler e Stadia já liberados na CSP; outro provedor precisa ser incluído em `img-src` no `vercel.json`). Sem elas, o mapa usa o OpenStreetMap, cujo servidor público não é destinado a uso comercial intenso.
+- `MAPBOX_TOKEN` (token público `pk.` do Mapbox): mapa do Mapbox (claro e escuro), traçado das rotas pelas ruas e chegada prevista com o trânsito de agora no site do passageiro (ação `eta`, Directions API perfil `driving-traffic`, sempre chamada pelo servidor, com cache de 25 s). Rotas antigas ganham o traçado na primeira consulta. Opcionais: `MAPBOX_STYLE`, `MAPBOX_STYLE_DARK`, `MAPBOX_REFERER`. Sem o token, vale a estimativa em linha reta x1,3.
 - `ORS_API_KEY`: ao salvar uma rota, o traçado pelas ruas é buscado no OpenRouteService e desenhado no mapa. Se o provedor falhar, a rota é salva com linhas retas. Exige a migração 003.
 
 ## Limitações do piloto
