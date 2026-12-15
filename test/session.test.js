@@ -33,7 +33,7 @@ describe("portal principal", () => {
   test("health check informa versão atual", async () => {
     const r = await call(session, { method: "GET" });
     assert.equal(r.status, 200);
-    assert.equal(r.body.version, "2.4.0");
+    assert.equal(r.body.version, "2.5.0");
   });
 
   test("JSON inválido é 400, não 500", async () => {
@@ -83,7 +83,10 @@ describe("portal principal", () => {
     assert.equal((await S({ action: "position", trip, points }, driver)).body.accepted, 0);
     assert.equal((await S({ action: "position", trip, points }, passenger)).status, 403);
 
+    assert.equal((await S({ action: "data" }, passenger)).body.trips[0].boarded, false);
     assert.equal((await S({ action: "checkin", trip }, passenger)).status, 200);
+    // O site do passageiro usa `boarded` para mostrar "você está a bordo".
+    assert.equal((await S({ action: "data" }, passenger)).body.trips[0].boarded, true);
     assert.equal((await S({ action: "incident", trip, category: "Atraso", description: "Trânsito" }, passenger)).status, 201);
 
     const shared = await S({ action: "share", share: started.body.share });
@@ -92,6 +95,7 @@ describe("portal principal", () => {
 
     const data = (await S({ action: "data" }, admin)).body;
     assert.equal(data.trips[0].passengers, 1);
+    assert.equal(data.trips[0].boarded, false);
     assert.equal(data.incidents.length, 1);
 
     assert.equal((await S({ action: "points", trip }, driver)).body.points.length, 2);

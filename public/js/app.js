@@ -313,7 +313,7 @@ function auth(setup = false) {
   document.body.className = "role-auth";
   $("#shell").style.display = "block";
   $("#nav").classList.add("hidden");
-  $("#head").textContent = "v2.4 • Mobilidade";
+  $("#head").textContent = "v2.5 • Mobilidade";
   $("#app").innerHTML =
     '<div class="auth card stack"><div class="authhero"><div class="eyebrow">IGARAPÉ / MOBILIDADE CORPORATIVA</div><h2>Conectamos pessoas e caminhos.</h2><p>Transporte corporativo com mais previsibilidade.</p></div><div class="eyebrow">ACESSO SEGURO</div><h1>' +
     (setup ? "Criar empresa" : "Bem-vindo ao Igarapé") +
@@ -332,7 +332,7 @@ function auth(setup = false) {
     btn(setup ? "Criar conta administrativa" : "Entrar", "login") +
     btn(setup ? "Já tenho conta" : "Cadastrar transportadora", "toggle", "secondary") +
     (!setup
-      ? '<div class="roles"><div class="rolechoice"><b>Motorista</b><small>Minha jornada e GPS</small></div><div class="rolechoice"><b>Passageiro</b><small>Minha rota e embarque</small></div><div class="rolechoice"><b>Transportadora</b><small>Gestão da operação</small></div><a class="rolechoice link" href="/contratante.html"><b>Empresa contratante →</b><small>Portal de serviços</small></a></div>'
+      ? '<div class="roles"><div class="rolechoice"><b>Motorista</b><small>Minha jornada e GPS</small></div><a class="rolechoice link" href="/passageiro/"><b>Passageiro →</b><small>Meu ônibus e embarque</small></a><div class="rolechoice"><b>Transportadora</b><small>Gestão da operação</small></div><a class="rolechoice link" href="/contratante.html"><b>Empresa contratante →</b><small>Portal de serviços</small></a></div>'
       : "") +
     "</div>";
   bind("toggle", () => {
@@ -350,6 +350,7 @@ function auth(setup = false) {
       token = r.token;
       store.setItem("rf2token", token);
       await load();
+      if (toPassengerSite()) return;
       page = D.user.role === "driver" ? "driver" : D.user.role === "passenger" ? "passenger" : "overview";
       render();
       note("Conta conectada.");
@@ -1386,7 +1387,7 @@ async function showQr(vehicleId) {
     code = (await api("boardCode", { vehicle: vehicleId })).code;
     v.board_code = code;
   }
-  const url = location.origin + "/#embarque=" + code;
+  const url = location.origin + "/passageiro/#embarque=" + code;
   let svg = "";
   if (window.qrcode) {
     const q = qrcode(0, "M");
@@ -1431,6 +1432,12 @@ async function boardWith(raw) {
   selected = r.trip.id;
   await load();
   render();
+}
+// Passageiro tem um site próprio em /passageiro/. O token segue na mesma aba (sessionStorage).
+function toPassengerSite() {
+  if (D?.user.role !== "passenger") return false;
+  location.replace("/passageiro/");
+  return true;
 }
 // Veio pelo QR antes de entrar na conta: registra o embarque assim que um passageiro entra.
 function pendingBoard() {
@@ -1499,19 +1506,21 @@ setInterval(() => {
   }
 }, 5000);
 (async () => {
+  // QR antigo (/#embarque=) ou passageiro: o embarque agora acontece no site do passageiro.
+  if (boardFromLink) {
+    store.removeItem("rfboard");
+    return location.replace("/passageiro/#embarque=" + encodeURIComponent(boardFromLink));
+  }
   try {
     const ctl = new AbortController();
     setTimeout(() => ctl.abort(), 4000);
     mapCfg = (await (await fetch("/api/session", { cache: "no-store", signal: ctl.signal })).json()).map || null;
   } catch {}
-  if (boardFromLink) {
-    store.setItem("rfboard", boardFromLink);
-    window.history.replaceState(null, "", location.pathname);
-  }
   if (publicCode) return publicView();
   if (token) {
     try {
       await load();
+      if (toPassengerSite()) return;
       page = D.user.role === "driver" ? "driver" : D.user.role === "passenger" ? "passenger" : "overview";
       render();
       pendingBoard();
