@@ -605,3 +605,346 @@ textarea:focus-visible {
   #qrprint,#qrprint *{visibility:visible}
   #qrprint{position:absolute;inset:0;margin:auto;width:12cm;height:fit-content;border-width:3px}
 }
+
+/* ===== v2.6 · refinamento mobile-first (painel, motorista, contratante, acompanhamento) ===== */
+button,
+a,
+label.check,
+.rolechoice {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+/* Nome do usuário no topo vira um selo discreto */
+#head {
+  background: var(--igapo);
+  color: var(--mata);
+  border-radius: 99px;
+  padding: 7px 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Barra de ferramentas do mapa: fichas que rolam de lado em vez de quebrar linha */
+.maptoolbar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 10px -2px;
+  padding: 2px;
+}
+.maptoolbar::-webkit-scrollbar {
+  display: none;
+}
+.maptoolbar .btn {
+  flex: none;
+  border-radius: 99px;
+  padding: 8px 14px;
+}
+.maptoolbar .btn[aria-pressed="true"] {
+  background: var(--mata) !important;
+  color: #fff;
+}
+/* Caixas de seleção com alvo de toque de 44 px */
+input[type="checkbox"],
+input[type="radio"] {
+  width: 22px;
+  height: 22px;
+  min-height: 0 !important;
+  margin: 0;
+  flex: none;
+  accent-color: var(--mata);
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 0;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+/* Menu: "Mais" só existe na barra do celular */
+aside .navextra {
+  display: contents;
+}
+aside .navmore {
+  display: none !important;
+}
+aside .navico svg {
+  display: block;
+}
+/* Portal da contratante: abas segmentadas */
+.clientnav {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 4px;
+  padding: 4px;
+  background: var(--igapo);
+  border-radius: 14px;
+  width: fit-content;
+  max-width: 100%;
+}
+.clientnav::-webkit-scrollbar {
+  display: none;
+}
+.clientnav .btn {
+  flex: 1 0 auto;
+  min-height: 42px;
+  border-radius: 11px;
+  padding: 8px 16px;
+}
+.clientnav .btn.secondary {
+  background: transparent;
+}
+.client-section #app > .row:first-child {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+.client-section #app > .row:first-child > div {
+  min-width: 0;
+}
+#logout.btn {
+  flex: none;
+}
+
+@media (max-width: 800px) {
+  header {
+    min-height: 60px;
+    background: color-mix(in srgb, #fff 92%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(10px);
+    backdrop-filter: saturate(1.4) blur(10px);
+  }
+  .brand img {
+    width: 34px;
+    height: 34px;
+  }
+  .brand {
+    font-size: 21px;
+  }
+  #head {
+    font-size: 11px;
+    max-width: 46%;
+    padding: 6px 10px;
+  }
+  main {
+    padding: 14px 12px calc(96px + env(safe-area-inset-bottom));
+  }
+  h1 {
+    font-size: 25px;
+    margin-bottom: 2px;
+  }
+  .eyebrow {
+    font-size: 10px;
+    margin-bottom: 6px;
+  }
+  label {
+    font-size: 14px;
+  }
+  .card + .card,
+  .grid > .card {
+    margin-top: 0;
+  }
+  /* Barra inferior: até 5 botões fixos, sem rolagem lateral */
+  aside {
+    overflow: visible;
+    gap: 0;
+    padding: 6px 6px max(8px, env(safe-area-inset-bottom));
+    background: color-mix(in srgb, #fff 94%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+    backdrop-filter: saturate(1.4) blur(12px);
+  }
+  aside button {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    min-height: 58px;
+    padding: 4px 2px;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 14px;
+    color: var(--muted);
+  }
+  aside button > span:last-child {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  aside button.active {
+    background: none;
+    color: var(--mata);
+    font-weight: 800;
+  }
+  aside button .navico {
+    width: 54px;
+    height: 30px;
+    border-radius: 99px;
+    transition: background-color 0.15s;
+  }
+  aside button.active .navico {
+    background: var(--igapo);
+  }
+  aside .navmore {
+    display: flex !important;
+  }
+  aside.has-more .extra {
+    display: none;
+  }
+  aside.has-more.open::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 calc(72px + env(safe-area-inset-bottom));
+    background: #1a171455;
+    z-index: -1;
+  }
+  aside.has-more.open .navextra {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 10px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    box-shadow: 0 18px 40px #1a171433;
+  }
+  aside.has-more.open .extra {
+    display: flex;
+    min-height: 72px;
+  }
+  aside.has-more.open #logout {
+    color: var(--urucum);
+  }
+  /* Tabelas viram cartões empilhados: nada some para a direita */
+  .tablewrap {
+    overflow: visible;
+  }
+  .tablewrap table,
+  .tablewrap tbody,
+  .tablewrap tr,
+  .tablewrap td {
+    display: block;
+    width: 100%;
+    white-space: normal;
+  }
+  .tablewrap thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tablewrap tr {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 4px 12px;
+    margin: 0 0 10px;
+  }
+  .tablewrap tr:last-child {
+    margin-bottom: 0;
+  }
+  .tablewrap td {
+    display: grid;
+    grid-template-columns: minmax(78px, 34%) minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+    padding: 8px 0;
+    border: 0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .tablewrap td + td {
+    border-top: 1px dashed var(--line);
+  }
+  .tablewrap td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .tablewrap td:not([data-label]),
+  .tablewrap td[data-label=""] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tablewrap td:not([data-label])::before,
+  .tablewrap td[data-label=""]::before {
+    display: none;
+  }
+  .tablewrap td .btn,
+  .tablewrap td button {
+    min-height: 44px;
+    flex: 1 1 auto;
+  }
+  .clientnav {
+    width: auto;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .clientnav .btn {
+    min-width: 0;
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+  .client-section #logout.btn {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+  .leaflet-control-attribution {
+    font-size: 10px;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  #head {
+    background: var(--igapo);
+    color: #cfe6d8;
+  }
+  .clientnav .btn.secondary {
+    color: #cfe6d8;
+  }
+  .clientnav .btn:not(.secondary) {
+    background: #1f7a5c !important;
+  }
+}
+@media (prefers-color-scheme: dark) and (max-width: 800px) {
+  header,
+  aside {
+    background: color-mix(in srgb, #1b1815 94%, transparent);
+  }
+  aside.has-more.open .navextra,
+  .tablewrap tr {
+    background: #1b1815;
+    border-color: var(--line);
+  }
+  aside button.active {
+    color: #8fd4ae;
+    background: none;
+  }
+  aside.has-more.open #logout {
+    color: #ff9c86;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}
