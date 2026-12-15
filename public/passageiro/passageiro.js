@@ -223,30 +223,23 @@ function rideInfo(t) {
       mine = tg.index < next ? { passed: true } : { min: times[tg.index], meters: km(p, tg) * 1000 };
       const j = tg.index - (tr?.data.from ?? 0);
       if (tr?.data.stops?.[j] != null && tr.data.typical?.[j]) slow = tr.data.stops[j] > tr.data.typical[j] * 1.3 + 60;
-    } else if (tr?.data.to != null && tr.key === etaKey(t)) {
-      mine = { min: mins(tr.data.to), meters: km(p, tg) * 1000 };
-      traffic = true;
-      slow = tr.data.toTypical ? tr.data.to > tr.data.toTypical * 1.3 + 60 : false;
     } else mine = { min: etaMinutes(t, km(p, tg)), meters: km(p, tg) * 1000 };
   }
   return { st, p, next, times, tg, mine, traffic, slow };
 }
 
 // Busca a chegada com trânsito no servidor a cada 30 s (o servidor também guarda por 25 s).
+// Só pelos pontos da linha: a localização do passageiro nunca sai do aparelho.
 let etaBusy = false;
-function etaKey(t) {
-  const tg = target(t);
-  return t.id + ":" + (tg && tg.index < 0 ? tg.lat.toFixed(3) + "," + tg.lng.toFixed(3) : "s");
-}
+const etaKey = (t) => t.id;
 async function refreshEta(t) {
   if (!S.mapCfg?.traffic || !t?.position || etaBusy || document.visibilityState !== "visible") return;
   const key = etaKey(t);
   if (S.eta?.key === key && Date.now() - S.eta.at < 30000) return;
   etaBusy = true;
-  const tg = target(t);
   let data = null;
   try {
-    data = (await api("eta", { trip: t.id, ...(tg && tg.index < 0 ? { to: { lat: tg.lat, lng: tg.lng } } : {}) })).eta;
+    data = (await api("eta", { trip: t.id })).eta;
   } catch {
     // Sem resposta: fica a estimativa normal e tenta de novo daqui a 30 s.
   } finally {
@@ -408,6 +401,7 @@ function slide(pts) {
 function placeBus(t, r) {
   const p = t?.position;
   if (!p) {
+    cancelAnimationFrame(anim);
     if (bus) map.removeLayer(bus);
     bus = null;
     return null;
@@ -419,6 +413,8 @@ function placeBus(t, r) {
   const goal = onRoad ? pr.q : { lat: p.lat, lng: p.lng };
   const cls = busClass(t);
   if (!bus || bus.trip !== t.id) {
+    // Troca de ônibus: a animação do anterior não pode mover o novo.
+    cancelAnimationFrame(anim);
     if (bus) map.removeLayer(bus);
     bus = L.marker([goal.lat, goal.lng], {
       icon: L.divIcon({

@@ -21,10 +21,7 @@ export function nextStopIndex(p, st) {
   return km(p, st[k]) < 0.15 && k < st.length - 1 ? k + 1 : k;
 }
 
-const validPoint = (p) =>
-  p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
-
-export async function eta({ sql, trip: t, body: b, now }, env = process.env, fetchImpl = globalThis.fetch) {
+export async function eta({ sql, trip: t, now }, env = process.env, fetchImpl = globalThis.fetch) {
   if (!hasTraffic(env)) return [200, { eta: null }];
   if (t.ended_at) fail(409, "Viagem encerrada");
   const p = t.position;
@@ -43,29 +40,18 @@ export async function eta({ sql, trip: t, body: b, now }, env = process.env, fet
     }
   }
 
+  // Só a posição do ônibus e os pontos da linha vão ao Mapbox; nada do passageiro.
   const from = { lat: Number(p.lat), lng: Number(p.lng) };
-  let to = null;
-  if (b.to !== undefined && b.to !== null) {
-    if (!validPoint(b.to)) fail(400, "Destino inválido");
-    to = { lat: Number(b.to.lat), lng: Number(b.to.lng) };
-    // Só faz sentido perto do ônibus; evita usar o serviço como roteador genérico.
-    if (km(from, to) > 80) return [200, { eta: null }];
-  }
-  const next = to ? -1 : nextStopIndex(from, stops);
-  if (!to && next < 0) return [200, { eta: null }];
+  const next = nextStopIndex(from, stops);
+  if (next < 0) return [200, { eta: null }];
 
-  const key = [t.id, p.measuredAt, to ? to.lat.toFixed(3) + "," + to.lng.toFixed(3) : "s" + next].join(":");
+  const key = [t.id, p.measuredAt, next].join(":");
   const hit = cache.get(key);
   if (hit && now - hit.at < TTL) return [200, { eta: hit.eta }];
 
-  const res = await trafficEta(from, to ? [to] : stops.slice(next), env, fetchImpl);
+  const res = await trafficEta(from, stops.slice(next), env, fetchImpl);
   const out = res
-    ? {
-        measuredAt: p.measuredAt,
-        computedAt: now,
-        ...(to ? { to: res.seconds[0], toTypical: res.typical[0] } : { from: next, stops: res.seconds, typical: res.typical }),
-        path: res.path,
-      }
+    ? { measuredAt: p.measuredAt, computedAt: now, from: next, stops: res.seconds, typical: res.typical, path: res.path }
     : null;
   if (cache.size > 500) cache.clear();
   cache.set(key, { at: now, eta: out });

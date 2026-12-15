@@ -85,17 +85,6 @@ describe("chegada com trânsito", () => {
     assert.equal(calls.filter((c) => c.url.includes("/driving-traffic/")).length, 1);
   });
 
-  test("destino pela localização do passageiro e destino longe demais", async () => {
-    const { passenger, trip } = await scenario();
-    process.env.MAPBOX_TOKEN = "pk.teste";
-    globalThis.fetch = fakeMapbox([]);
-    const near = await S({ action: "eta", trip, to: { lat: -3.09, lng: -59.98 } }, passenger);
-    assert.equal(near.body.eta.to, 120);
-    const far = await S({ action: "eta", trip, to: { lat: -23.5, lng: -46.6 } }, passenger);
-    assert.equal(far.body.eta, null);
-    assert.equal((await S({ action: "eta", trip, to: { lat: "x" } }, passenger)).status, 400);
-  });
-
   test("falha do Mapbox não quebra a tela", async () => {
     const { passenger, trip } = await scenario();
     process.env.MAPBOX_TOKEN = "pk.teste";
