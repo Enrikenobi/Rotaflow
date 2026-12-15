@@ -202,16 +202,34 @@ function initMap() {
   $("#map").textContent = "";
   map = L.map("map", { preferCanvas: true }).setView([-3.1, -60.0], 12);
   // Mapbox (ou outro provedor) quando configurado no servidor; senão OpenStreetMap.
+  // Se o provedor falhar (bloqueio, cota, rede), volta sozinho para o OpenStreetMap.
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  if (mapCfg?.tilesDark) $("#map").classList.add("map-own-dark");
-  L.tileLayer(mapCfg?.tiles ? (dark && mapCfg.tilesDark) || mapCfg.tiles : "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    tileSize: mapCfg?.tileSize || 256,
-    zoomOffset: mapCfg?.zoomOffset || 0,
-    attribution: mapCfg?.tiles ? mapCfg.attribution : "© OpenStreetMap contributors",
-    // O site usa no-referrer; o OpenStreetMap recusa tiles sem Referer. Enviamos só a origem.
-    referrerPolicy: "strict-origin-when-cross-origin",
-  }).addTo(map);
+  const osm = () =>
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "© OpenStreetMap contributors",
+      // O site usa no-referrer; o OpenStreetMap recusa tiles sem Referer. Enviamos só a origem.
+      referrerPolicy: "strict-origin-when-cross-origin",
+    });
+  if (mapCfg?.tiles) {
+    if (mapCfg.tilesDark) $("#map").classList.add("map-own-dark");
+    const own = L.tileLayer((dark && mapCfg.tilesDark) || mapCfg.tiles, {
+      maxZoom: 19,
+      tileSize: mapCfg.tileSize || 256,
+      zoomOffset: mapCfg.zoomOffset || 0,
+      attribution: mapCfg.attribution,
+      referrerPolicy: "strict-origin-when-cross-origin",
+    }).addTo(map);
+    let ok = 0,
+      bad = 0;
+    own.on("tileload", () => ok++);
+    own.on("tileerror", () => {
+      if (++bad < 3 || ok || !map) return;
+      map.removeLayer(own);
+      $("#map")?.classList.remove("map-own-dark");
+      osm().addTo(map);
+    });
+  } else osm().addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on("dragstart", () => {
     followMap = false;
@@ -328,7 +346,7 @@ function auth(setup = false) {
   document.body.className = "role-auth";
   $("#shell").style.display = "block";
   $("#nav").classList.add("hidden");
-  $("#head").textContent = "v2.6 • Mobilidade";
+  $("#head").textContent = "v2.7 • Mobilidade";
   $("#app").innerHTML =
     '<div class="auth card stack"><div class="authhero"><div class="eyebrow">IGARAPÉ / MOBILIDADE CORPORATIVA</div><h2>Conectamos pessoas e caminhos.</h2><p>Transporte corporativo com mais previsibilidade.</p></div><div class="eyebrow">ACESSO SEGURO</div><h1>' +
     (setup ? "Criar empresa" : "Bem-vindo ao Igarapé") +

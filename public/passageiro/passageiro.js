@@ -269,10 +269,12 @@ const mapColors = (dark) =>
     ? { ahead: "#e8c48f", casing: "#12100e", route: "#7d6f5c", stop: "#c8a06a", stopFill: "#1b1815" }
     : { ahead: "#0f4c3a", casing: "#ffffff", route: "#b9a888", stop: "#0f4c3a", stopFill: "#ffffff" };
 
+let tilesFailed = false;
 function setTiles() {
   if (!map) return;
   if (tiles) tiles.remove();
-  const c = S.mapCfg?.tiles ? S.mapCfg : null;
+  // Se o provedor falhar (bloqueio, cota, rede), fica no OpenStreetMap até recarregar a página.
+  const c = S.mapCfg?.tiles && !tilesFailed ? S.mapCfg : null;
   tiles = L.tileLayer(c ? (isDark() && c.tilesDark) || c.tiles : "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     tileSize: c?.tileSize || 256,
@@ -281,6 +283,17 @@ function setTiles() {
     // O site usa no-referrer; OpenStreetMap e tokens restritos do Mapbox exigem Referer. Enviamos só a origem.
     referrerPolicy: "strict-origin-when-cross-origin",
   }).addTo(map);
+  if (c) {
+    let ok = 0,
+      bad = 0;
+    const layer0 = tiles;
+    tiles.on("tileload", () => ok++);
+    tiles.on("tileerror", () => {
+      if (++bad < 3 || ok || tiles !== layer0) return;
+      tilesFailed = true;
+      setTiles();
+    });
+  }
   const el = map.getContainer();
   el.classList.toggle("map-osm", !c);
   el.classList.toggle("map-own-dark", !!c?.tilesDark);

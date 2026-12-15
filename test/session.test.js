@@ -33,7 +33,7 @@ describe("portal principal", () => {
   test("health check informa versão atual", async () => {
     const r = await call(session, { method: "GET" });
     assert.equal(r.status, 200);
-    assert.equal(r.body.version, "2.7.0");
+    assert.equal(r.body.version, "2.7.1");
   });
 
   test("JSON inválido é 400, não 500", async () => {
