@@ -549,3 +549,45 @@ textarea:focus-visible {
     background: var(--igapo);
   }
 }
+
+/* Passageiro: chegada prevista e linha da rota (Fase 3) */
+.ride .eta{background:var(--mata);color:var(--varzea);border-radius:20px;padding:16px 18px;display:grid;gap:4px}
+.ride .eta small{color:#cfe0d3;font-size:13px}
+.ride .eta strong{font:800 clamp(30px,8vw,40px)/1.05 Sora,ui-sans-serif,system-ui,sans-serif;letter-spacing:-.03em}
+.ride .state{justify-self:start;display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;margin-top:6px;background:#8a8278;color:#fff}
+.ride .state i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.ride .state.live{background:var(--vivo)}.ride .state.late{background:var(--tucuma);color:var(--negro)}
+.ride .stops{list-style:none;margin:14px 0 4px;padding:0 4px}
+.ride .stops li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:42px;position:relative}
+.ride .stops li::before{content:"";position:absolute;left:10px;top:0;bottom:0;width:3px;background:var(--solimoes)}
+.ride .stops li:first-child::before{top:50%}.ride .stops li:last-child::before{bottom:50%}
+.ride .stops span{width:14px;height:14px;border-radius:50%;background:var(--bg);border:3px solid var(--mata);z-index:1;justify-self:center}
+.ride .stops .done{color:var(--muted)}.ride .stops .done span{background:var(--mata)}
+.ride .stops .now span{width:20px;height:20px;background:var(--tucuma);border-color:var(--tucuma);box-shadow:0 0 0 5px #f29e1f40}
+.ride .stops b{font-weight:700;overflow-wrap:anywhere}
+.ride .stops em{font-style:normal;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px;color:var(--muted);white-space:nowrap}
+#checkin{background:var(--tucuma)!important;color:var(--negro);font-size:16px;min-height:52px}
+@media(max-width:800px){.role-passenger .mapcard{order:1}}
+
+/* Modo noturno automático (segue o aparelho) */
+@media (prefers-color-scheme: dark){
+  :root{color-scheme:dark;--bg:#12100e;--ink:#f1ece2;--muted:#b9b1a4;--line:#2d2924;--igapo:#1f2b25}
+  body{background:var(--bg);color:var(--ink)}
+  header,aside,.card,.metric,.trip,.rolechoice,input,select,textarea,.mapcard.expanded{background:#1b1815;color:var(--ink);border-color:var(--line)}
+  input,select,textarea{border-color:#3a352e}
+  .brand,.metric b,h1,h2{color:var(--ink)}
+  .metric b{color:#8fd4ae}
+  .eyebrow,a{color:#8fd4ae}
+  aside button{color:var(--muted)}
+  aside button.active,.secondary,.pill{background:var(--igapo);color:#cfe6d8}
+  .btn:not(.secondary):not(.danger){background:#1f7a5c}
+  .note{background:#1f2b25;color:#cfe6d8}.warn{background:#3a2a0c;color:#f6d79c}.err{background:#3d1a12;color:#ffb3a0}
+  th,td{border-color:var(--line)}
+  .map{background:#1f2b25}
+  .leaflet-tile-pane{filter:brightness(.7) contrast(1.15) saturate(.7)}
+  .leaflet-control-zoom a,.leaflet-tooltip{background:#1b1815;color:var(--ink)}
+  .ride .stops span{background:#12100e}
+  .leaflet-overlay-pane path[stroke="#4b1f3f"]{stroke:#c8a06a}
+  .leaflet-overlay-pane path[fill="#4b1f3f"]{fill:#c8a06a}
+  .rolechoice.link{border-color:#c8a06a}
+}

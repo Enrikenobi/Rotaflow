@@ -25,6 +25,29 @@ const store = {
     } catch {}
   },
 };
+// Fila de GPS fica no localStorage: sobrevive a fechar a aba ou o app até ser enviada.
+const keep = {
+  getItem(k) {
+    try {
+      return localStorage.getItem(k) ?? sessionStorage.getItem(k);
+    } catch {
+      return store.getItem(k);
+    }
+  },
+  setItem(k, v) {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      store.setItem(k, v);
+    }
+  },
+  removeItem(k) {
+    try {
+      localStorage.removeItem(k);
+    } catch {}
+    store.removeItem(k);
+  },
+};
 let token = store.getItem("rf2token") || "",
   D = null,
   page = "overview",
@@ -46,6 +69,19 @@ let token = store.getItem("rf2token") || "",
   myPoint = null,
   lastAlert = 0,
   stopRequested = false;
+const pageNames = {
+  overview: "Visão geral",
+  vehicles: "Frota",
+  routes: "Rotas",
+  people: "Usuários",
+  clients: "Contratantes",
+  driver: "Motorista",
+  history: "Viagens",
+  incidents: "Ocorrências",
+  audit: "Auditoria",
+  passenger: "Minha rota",
+  public: "Acompanhar viagem",
+};
 const publicCode = new URLSearchParams(location.hash.slice(1)).get("trip");
 function note(t = "", type = "") {
   $("#notice").innerHTML = t ? '<div class="note ' + type + '">' + E(t) + "</div>" : "";
@@ -77,7 +113,7 @@ const get = (id) => document.getElementById(id).value,
     '"></label>',
   metric = (t, v) => '<div class="metric"><small>' + t + "</small><b>" + E(v) + "</b></div>",
   title = (t, d) =>
-    '<div class="eyebrow">IGARAPÉ / ' + E(page.toUpperCase()) + "</div><h1>" + t + "</h1><p>" + d + "</p>",
+    '<div class="eyebrow">IGARAPÉ / ' + E((pageNames[page] || page).toUpperCase()) + "</div><h1>" + t + "</h1><p>" + d + "</p>",
   table = (headers, rows) =>
     '<div class="tablewrap"><table><thead><tr>' +
     headers.map((x) => "<th>" + x + "</th>").join("") +
@@ -270,7 +306,7 @@ function auth(setup = false) {
   document.body.className = "role-auth";
   $("#shell").style.display = "block";
   $("#nav").classList.add("hidden");
-  $("#head").textContent = "v2.1 • Mobilidade";
+  $("#head").textContent = "v2.3 • Mobilidade";
   $("#app").innerHTML =
     '<div class="auth card stack"><div class="authhero"><div class="eyebrow">IGARAPÉ / MOBILIDADE CORPORATIVA</div><h2>Conectamos pessoas e caminhos.</h2><p>Transporte corporativo com mais previsibilidade.</p></div><div class="eyebrow">ACESSO SEGURO</div><h1>' +
     (setup ? "Criar empresa" : "Bem-vindo ao Igarapé") +
@@ -319,7 +355,7 @@ async function load() {
   active = running?.id || null;
   if (active) {
     try {
-      queue = JSON.parse(store.getItem("rfq:" + active) || "[]");
+      queue = JSON.parse(keep.getItem("rfq:" + active) || "[]");
       shareCode = store.getItem("rfs:" + active) || "";
     } catch {
       queue = [];
@@ -360,7 +396,7 @@ function nav() {
             ["incidents", "Ocorrências"],
           ]
         : [
-            ["passenger", "Minhas rotas"],
+            ["passenger", "Minha rota"],
             ["incidents", "Ocorrências"],
           ];
   $("#shell").style.display = "";
@@ -725,7 +761,7 @@ function render() {
             await flush();
           }
           await api("end", { trip: active });
-          store.removeItem("rfq:" + active);
+          keep.removeItem("rfq:" + active);
           store.removeItem("rfs:" + active);
           active = null;
           shareCode = "";
@@ -741,7 +777,7 @@ function render() {
   if (page === "passenger") {
     const ts = D.trips.filter((x) => !x.ended_at);
     a.innerHTML =
-      title("Minhas rotas", "Acompanhe viagens ativas da sua empresa.") +
+      title("Minha rota", "Veja quando o fretado chega e confirme o embarque.") +
       '<div class="grid">' +
       mapBox() +
       '<div class="card stack"><div id="trips">' +
@@ -751,8 +787,12 @@ function render() {
       btn("Confirmar embarque", "checkin") +
       '<p class="foot">O ponto pessoal fica somente neste aparelho. O check-in é autodeclarado.</p></div></div>';
     initMap();
-    draw(ts, [], true);
+    // Com uma só viagem ativa, já mostra a chegada prevista sem exigir toque.
+    if (!selected && ts.length === 1) selected = ts[0].id;
+    const sel = ts.find((x) => x.id === selected);
+    draw(sel ? [sel] : ts, [], true);
     tripBindings();
+    if (sel) detail(sel);
     bind("point", point);
     bind(
       "checkin",
@@ -1046,6 +1086,70 @@ function tripBindings() {
       })),
   );
 }
+// Previsão para o passageiro: distância em linha reta x 1,3 (desvio típico das ruas),
+// na velocidade atual do veículo ou, se parado/sem dado, a 25 km/h. É uma estimativa.
+const ROAD_FACTOR = 1.3,
+  DEFAULT_KMH = 25;
+function etaMinutes(t, kmStraight) {
+  const v = t.position?.speed != null && t.position.speed > 2 ? t.position.speed * 3.6 : DEFAULT_KMH;
+  return Math.max(1, Math.round(((kmStraight * ROAD_FACTOR) / Math.min(Math.max(v, 12), 60)) * 60));
+}
+function nextStopIndex(p, st) {
+  if (!st.length) return -1;
+  let k = 0;
+  st.forEach((s, i) => {
+    if (km(p, s) < km(p, st[k])) k = i;
+  });
+  // Já passou do ponto mais próximo se está mais perto do seguinte do que os dois pontos entre si.
+  if (k < st.length - 1 && km(p, st[k + 1]) < km(st[k], st[k + 1])) return k + 1;
+  return km(p, st[k]) < 0.15 && k < st.length - 1 ? k + 1 : k;
+}
+function rideCard(t) {
+  const p = t.position,
+    st = t.stops || [],
+    s = status(t),
+    cls = { "Ao vivo": "live", "Sinal atrasado": "late", "Sem sinal": "off" }[s] || "off";
+  let head = "<small>Aguardando o GPS do veículo</small><strong>—</strong>",
+    line = "";
+  if (p) {
+    const next = nextStopIndex(p, st);
+    if (myPoint) {
+      head = "<small>Chega ao seu ponto em cerca de</small><strong>" + etaMinutes(t, km(p, myPoint)) + " min</strong>";
+    } else if (next >= 0) {
+      head =
+        "<small>Próxima parada: " + E(st[next].name) + "</small><strong>" + etaMinutes(t, km(p, st[next])) + " min</strong>";
+    } else {
+      head = "<small>Veículo em rota</small><strong>" + s + "</strong>";
+    }
+    let acc = next >= 0 ? km(p, st[next]) : 0;
+    line = st
+      .map((x, i) => {
+        if (i > next && next >= 0) acc += km(st[i - 1], x);
+        const when = i < next ? "passou" : "~" + etaMinutes(t, acc) + " min";
+        return (
+          '<li class="' + (i < next ? "done" : i === next ? "now" : "") + '"><span></span><b>' + E(x.name) + "</b><em>" + when + "</em></li>"
+        );
+      })
+      .join("");
+  }
+  return (
+    '<div class="ride"><div class="eta">' +
+    head +
+    "<small>" +
+    E(t.route) +
+    " · veículo " +
+    E(t.vehicle) +
+    '</small><span class="state ' +
+    cls +
+    '"><i></i>' +
+    s +
+    "</span></div>" +
+    (line ? '<ol class="stops">' + line + "</ol>" : "") +
+    '<p class="foot">Tempos aproximados, calculados pela posição do GPS. ' +
+    (t.passengers || 0) +
+    " check-ins nesta viagem.</p></div>"
+  );
+}
 function detail(t) {
   const el = $("#detail");
   if (!el) return;
@@ -1066,6 +1170,10 @@ function detail(t) {
       st
         .map((s) => "<p>" + E(s.name) + (p ? " • " + km(p, s).toFixed(2) + " km em linha reta" : "") + "</p>")
         .join("");
+  if (page === "passenger" || page === "public") {
+    el.innerHTML = rideCard(t);
+    return;
+  }
   el.innerHTML =
     '<h2 style="margin-top:14px">' +
     E(t.route) +
@@ -1138,7 +1246,7 @@ function resume() {
       });
       queue = queue.slice(-1440);
       try {
-        store.setItem("rfq:" + active, JSON.stringify(queue));
+        keep.setItem("rfq:" + active, JSON.stringify(queue));
       } catch {}
       flush();
     },
@@ -1165,7 +1273,7 @@ async function flush() {
   try {
     const r = await api("position", { trip: tid, points: batch });
     queue = queue.filter((p) => p.measuredAt > batch.at(-1).measuredAt);
-    store.setItem("rfq:" + tid, JSON.stringify(queue));
+    keep.setItem("rfq:" + tid, JSON.stringify(queue));
     const t = D.trips.find((t) => t.id === tid);
     if (t && r.position) {
       t.position = r.position;
@@ -1233,7 +1341,7 @@ async function publicView() {
     mapBox() +
     '<div class="card stack"><div id="detail">Aguardando localização…</div>' +
     btn("Definir meu ponto pelo GPS", "point", "secondary") +
-    '<p class="foot">Distâncias em linha reta. Não há previsão rodoviária validada.</p></div></div>';
+    '<p class="foot">Previsões estimadas pela distância em linha reta; o trânsito pode mudar o horário.</p></div></div>';
   initMap();
   bind("point", point);
   let first = true;
@@ -1285,3 +1393,6 @@ setInterval(() => {
     app.innerHTML =
       '<div class="auth card"><h1>Não foi possível iniciar</h1><p>Recarregue a página. Se o problema persistir, entre novamente pelo navegador.</p><a href="/">Tentar novamente</a></div>';
 });
+
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost"))
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));

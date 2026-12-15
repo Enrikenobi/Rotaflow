@@ -1,6 +1,6 @@
 # Igarapé (antigo RotaFlow)
 
-Plataforma piloto de mobilidade corporativa e fretamento. Versão 2.2.0.
+Plataforma piloto de mobilidade corporativa e fretamento. Versão 2.3.0.
 
 **Igarapé** vem do Tupi *ygara* (canoa) + *apé* (caminho): “caminho de canoa”. A identidade visual usa a paleta Mata `#0f4c3a`, Rio Negro `#1a1714`, Solimões `#c8a06a`, Tucumã `#f29e1f` (ação), Urucum `#d2452a` (alerta), Açaí `#4b1f3f`, Várzea `#f6f1e6` e Igapó `#e9efe4`, com as fontes Sora (títulos), Atkinson Hyperlegible Next (texto) e JetBrains Mono (códigos). Os tokens ficam em `public/brand.css`; logo em `public/logo.svg` e ícones do app em `public/icons/`.
 
@@ -17,7 +17,7 @@ Frontend web responsivo (HTML, CSS, JavaScript sem build), mapas Leaflet/OpenStr
 
 ## Estrutura
 
-- `public/`: páginas (`index.html`, `contratante.html`), `css/base.css` (estrutura), `css/brand.css` (identidade Igarapé), `js/app.js` e `js/contratante.js`, logo, ícones e manifesto.
+- `public/`: páginas (`index.html`, `contratante.html`, `offline.html`), `css/base.css` (estrutura), `css/brand.css` (identidade Igarapé e modo noturno), `js/app.js` e `js/contratante.js`, `sw.js` (service worker), `vendor/leaflet/` (Leaflet 1.9.4, licença BSD-2), logo, ícones e manifesto.
 - `api/session.js` e `api/contractor.js`: pontos de entrada das funções; a lógica fica em `server/`.
 - `server/`: `http.js` (roteador por ação e erros), `util.js` (senhas, validação, limite de tentativas), `session/` (login, cadastros, viagens e GPS), `contractor/` (portal da contratante), `migrate.js` e `cleanup.js`.
 - `api/cron/cleanup.js`: limpeza diária de sessões vencidas (e de GPS antigo, se configurado), agendada no `vercel.json`.
@@ -40,6 +40,12 @@ Não utilize credenciais de produção para desenvolvimento. Não versionar arqu
 ## Deploy
 
 Importe este repositório na Vercel com framework Other, diretório de saída public, Node.js 22 e variáveis de ambiente privadas. O `vercel.json` define cabeçalhos de segurança (incluindo Content-Security-Policy) e o Cron diário de limpeza. O deploy existente não é automaticamente alterado por este backup.
+
+## App instalável (PWA)
+
+O site pode ser instalado na tela inicial do Android e do iPhone. O service worker guarda as páginas, estilos e scripts para o app abrir sem sinal; os dados da API nunca são guardados e sempre vêm ao vivo. A fila de GPS do motorista fica no `localStorage` do aparelho e é enviada quando a conexão volta, mesmo se o app for fechado. Ao mudar arquivos de `public/`, aumente `VERSION` em `public/sw.js` para os aparelhos baixarem a versão nova.
+
+O passageiro vê a chegada prevista: distância em linha reta até a parada x 1,3, na velocidade atual do veículo (ou 25 km/h, se parado). É uma estimativa, sem cálculo de rota pelas ruas.
 
 ## Limitações do piloto
 
