@@ -105,6 +105,14 @@ describe("configuração do mapa", () => {
     assert.equal(c.zoomOffset, -1);
     assert.equal(c.traffic, true);
   });
+  test("Google por cima, Mapbox de reserva", () => {
+    const c = mapConfig({ GOOGLE_MAPS_KEY: "AIza-teste", MAPBOX_TOKEN: "pk.a" });
+    assert.equal(c.provider, "google");
+    assert.equal(c.googleKey, "AIza-teste");
+    assert.match(c.tiles, /api\.mapbox\.com/);
+    assert.equal(c.traffic, true);
+    assert.deepEqual(mapConfig({ GOOGLE_MAPS_KEY: "k" }), { provider: "google", googleKey: "k", traffic: false });
+  });
   test("traçado com Mapbox emenda trechos acima de 25 pontos", async () => {
     const stops = Array.from({ length: 30 }, (_, i) => ({ lat: -3 - i / 100, lng: -60 }));
     const calls = [];

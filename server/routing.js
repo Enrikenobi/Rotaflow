@@ -4,6 +4,7 @@
 //  - MAPBOX_TOKEN: token público (pk.) do Mapbox. Liga o mapa do Mapbox, o traçado pelas ruas
 //    e a chegada com trânsito (Directions API, perfil driving-traffic), sempre chamada pelo servidor.
 //  - ORS_API_KEY: OpenRouteService, usado no traçado quando configurado.
+//  - GOOGLE_MAPS_KEY: chave de navegador da Maps JavaScript API; o mapa da tela passa a ser o Google.
 const ORS_URL = "https://api.openrouteservice.org/v2/directions/driving-car/geojson";
 const MAPBOX_DIRECTIONS = "https://api.mapbox.com/directions/v5/mapbox/";
 const MAX_POINTS = 2000;
@@ -97,8 +98,14 @@ export async function trafficEta(from, points, env = process.env, fetchImpl = gl
   }
 }
 
-// Configuração do mapa para o front (sem segredos: a URL dos tiles é pública por natureza).
+// Configuração do mapa para o front (sem segredos: chaves de navegador são públicas por natureza).
+// GOOGLE_MAPS_KEY (restrita ao site no Google Cloud) põe o Google Maps por baixo; o resto vira reserva.
 export function mapConfig(env = process.env) {
+  const base = tileConfig(env);
+  if (env.GOOGLE_MAPS_KEY) return { ...(base || {}), provider: "google", googleKey: env.GOOGLE_MAPS_KEY, traffic: hasTraffic(env) };
+  return base;
+}
+function tileConfig(env) {
   if (env.MAP_TILE_URL) return { tiles: env.MAP_TILE_URL, attribution: env.MAP_ATTRIBUTION || "", traffic: hasTraffic(env) };
   if (env.MAPBOX_TOKEN) {
     const url = (style) =>

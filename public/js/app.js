@@ -211,9 +211,10 @@ function initMap() {
       // O site usa no-referrer; o OpenStreetMap recusa tiles sem Referer. Enviamos só a origem.
       referrerPolicy: "strict-origin-when-cross-origin",
     });
-  if (mapCfg?.tiles) {
-    if (mapCfg.tilesDark) $("#map").classList.add("map-own-dark");
-    const own = L.tileLayer((dark && mapCfg.tilesDark) || mapCfg.tiles, {
+  const own = () => {
+    if (!mapCfg?.tiles) return osm().addTo(map);
+    if (mapCfg.tilesDark) $("#map")?.classList.add("map-own-dark");
+    const lay = L.tileLayer((dark && mapCfg.tilesDark) || mapCfg.tiles, {
       maxZoom: 19,
       tileSize: mapCfg.tileSize || 256,
       zoomOffset: mapCfg.zoomOffset || 0,
@@ -222,14 +223,28 @@ function initMap() {
     }).addTo(map);
     let ok = 0,
       bad = 0;
-    own.on("tileload", () => ok++);
-    own.on("tileerror", () => {
+    lay.on("tileload", () => ok++);
+    lay.on("tileerror", () => {
       if (++bad < 3 || ok || !map) return;
-      map.removeLayer(own);
+      map.removeLayer(lay);
       $("#map")?.classList.remove("map-own-dark");
       osm().addTo(map);
     });
-  } else osm().addTo(map);
+  };
+  // Google Maps quando há chave; se falhar, o mapa de antes.
+  if (mapCfg?.googleKey && window.IgarapeMaps) {
+    const m = map;
+    let fellBack = false;
+    const fallback = () => {
+      if (fellBack || map !== m) return;
+      fellBack = true;
+      m.eachLayer((l) => l instanceof L.GridLayer && m.removeLayer(l));
+      $("#map")?.classList.remove("map-own-dark");
+      own();
+    };
+    $("#map").classList.add("map-own-dark");
+    IgarapeMaps.layer(mapCfg.googleKey, dark, fallback).then((g) => map === m && !fellBack && g.addTo(m).bringToBack(), fallback);
+  } else own();
   layer = L.layerGroup().addTo(map);
   map.on("dragstart", () => {
     followMap = false;
@@ -346,7 +361,7 @@ function auth(setup = false) {
   document.body.className = "role-auth";
   $("#shell").style.display = "block";
   $("#nav").classList.add("hidden");
-  $("#head").textContent = "v2.7 • Mobilidade";
+  $("#head").textContent = "v2.8 • Mobilidade";
   $("#app").innerHTML =
     '<div class="auth card stack"><div class="authhero"><div class="eyebrow">IGARAPÉ / MOBILIDADE CORPORATIVA</div><h2>Conectamos pessoas e caminhos.</h2><p>Transporte corporativo com mais previsibilidade.</p></div><div class="eyebrow">ACESSO SEGURO</div><h1>' +
     (setup ? "Criar empresa" : "Bem-vindo ao Igarapé") +

@@ -269,10 +269,33 @@ const mapColors = (dark) =>
     ? { ahead: "#e8c48f", casing: "#12100e", route: "#7d6f5c", stop: "#c8a06a", stopFill: "#1b1815" }
     : { ahead: "#0f4c3a", casing: "#ffffff", route: "#b9a888", stop: "#0f4c3a", stopFill: "#ffffff" };
 
-let tilesFailed = false;
+let tilesFailed = false,
+  googleFailed = false;
+const googleDown = () => {
+  googleFailed = true;
+  setTiles();
+};
 function setTiles() {
   if (!map) return;
   if (tiles) tiles.remove();
+  tiles = null;
+  const el = map.getContainer();
+  // Google Maps quando há chave; se ele falhar, Mapbox (ou o mapa configurado) e, por fim, OpenStreetMap.
+  if (S.mapCfg?.googleKey && !googleFailed && window.IgarapeMaps) {
+    const m = map,
+      dark = isDark();
+    el.classList.remove("map-osm");
+    el.classList.add("map-own-dark");
+    IgarapeMaps.layer(S.mapCfg.googleKey, dark, googleDown).then(
+      (g) => {
+        if (map !== m || tiles || isDark() !== dark) return;
+        tiles = g.addTo(m);
+        tiles.bringToBack();
+      },
+      googleDown,
+    );
+    return;
+  }
   // Se o provedor falhar (bloqueio, cota, rede), fica no OpenStreetMap até recarregar a página.
   const c = S.mapCfg?.tiles && !tilesFailed ? S.mapCfg : null;
   tiles = L.tileLayer(c ? (isDark() && c.tilesDark) || c.tiles : "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -294,7 +317,6 @@ function setTiles() {
       setTiles();
     });
   }
-  const el = map.getContainer();
   el.classList.toggle("map-osm", !c);
   el.classList.toggle("map-own-dark", !!c?.tilesDark);
 }
