@@ -1,5 +1,5 @@
 import { fail } from "../http.js";
-import { streetPath } from "../routing.js";
+import { hasStreetRouting, streetPath } from "../routing.js";
 import { clean, email, hashPassword, isEmail, isId, isPassword, newId } from "../util.js";
 
 export const audit = (sql, u, action) =>
@@ -43,8 +43,8 @@ export async function route({ sql, user: u, body: b }) {
   const bad = (p) => !p.name || !Number.isFinite(p.lat) || !Number.isFinite(p.lng) || Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180;
   if (!name || stops.some(bad)) fail(400, "Nome ou pontos inválidos");
   const json = JSON.stringify(stops);
-  // Com ORS_API_KEY, guarda o traçado pelas ruas (exige a migração 003). Sem a chave, nada muda.
-  const path = process.env.ORS_API_KEY ? JSON.stringify(await streetPath(stops)) : null;
+  // Com ORS_API_KEY ou MAPBOX_TOKEN, guarda o traçado pelas ruas (exige a migração 003). Sem chave, nada muda.
+  const path = hasStreetRouting() ? JSON.stringify(await streetPath(stops)) : null;
   if (path !== null) {
     if (isId(b.id))
       await sql`UPDATE rf_routes SET name=${name},shift=${shift},stops=${json}::jsonb,path=${path}::jsonb WHERE id=${b.id} AND org_id=${u.org_id}`;

@@ -584,7 +584,7 @@ textarea:focus-visible {
   .note{background:#1f2b25;color:#cfe6d8}.warn{background:#3a2a0c;color:#f6d79c}.err{background:#3d1a12;color:#ffb3a0}
   th,td{border-color:var(--line)}
   .map{background:#1f2b25}
-  .leaflet-tile-pane{filter:brightness(.7) contrast(1.15) saturate(.7)}
+  .leaflet-container:not(.map-own-dark) .leaflet-tile-pane{filter:brightness(.7) contrast(1.15) saturate(.7)}
   .leaflet-control-zoom a,.leaflet-tooltip{background:#1b1815;color:var(--ink)}
   .ride .stops span{background:#12100e}
   .leaflet-overlay-pane path[stroke="#4b1f3f"]{stroke:#c8a06a}

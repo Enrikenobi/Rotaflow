@@ -110,6 +110,7 @@ function applyTheme() {
   const dark = pref === "dark" || (pref === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   $('meta[name="theme-color"]').content = dark ? "#12100e" : "#0f4c3a";
+  document.dispatchEvent(new Event("rfp:theme"));
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
 applyTheme();
@@ -124,9 +125,9 @@ function km(a, b) {
     h = Math.sin(((b.lat - a.lat) * k) / 2) ** 2 + Math.cos(a.lat * k) * Math.cos(b.lat * k) * Math.sin(((b.lng - a.lng) * k) / 2) ** 2;
   return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
-function etaMinutes(t, dist) {
+function etaMinutes(t, dist, factor = ROAD_FACTOR) {
   const v = t.position?.speed != null && t.position.speed > 2 ? t.position.speed * 3.6 : DEFAULT_KMH;
-  return Math.max(1, Math.round(((dist * ROAD_FACTOR) / Math.min(Math.max(v, 12), 60)) * 60));
+  return Math.max(1, Math.round(((dist * factor) / Math.min(Math.max(v, 12), 60)) * 60));
 }
 function nextStopIndex(p, st) {
   if (!st.length) return -1;
@@ -190,102 +191,327 @@ function rideInfo(t) {
   // Minutos acumulados até cada ponto ainda não passado.
   const times = st.map(() => null);
   if (p && next >= 0) {
+    // Sem trânsito: pela distância ao longo do traçado das ruas, quando existe; senão linha reta x1,3.
+    const path = routePath(routeOf(t.route_id));
+    const pb = path ? project(path, p) : null;
     let acc = km(p, st[next]);
     for (let i = next; i < st.length; i++) {
       if (i > next) acc += km(st[i - 1], st[i]);
-      times[i] = etaMinutes(t, acc);
+      const ps = pb && pb.d < 0.3 ? project(path, st[i]) : null;
+      const along = ps && ps.d < 0.3 ? ps.along - pb.along : 0;
+      times[i] = along > 0 ? etaMinutes(t, along, 1) : etaMinutes(t, acc);
     }
   }
+  // Com o Mapbox: tempo com o trânsito de agora, descontando o que já passou desde a consulta.
+  const tr = p ? trafficFor(t) : null;
+  const lapse = tr ? (Date.now() - tr.at) / 1000 : 0;
+  const mins = (sec) => Math.max(1, Math.round((sec - lapse) / 60));
+  let traffic = false,
+    slow = false;
+  if (tr?.data.stops)
+    tr.data.stops.forEach((sec, j) => {
+      const i = tr.data.from + j;
+      if (i >= next && i < st.length) {
+        times[i] = mins(sec);
+        traffic = true;
+      }
+    });
   const tg = target(t);
   let mine = null;
   if (p && tg) {
-    if (tg.index >= 0) mine = tg.index < next ? { passed: true } : { min: times[tg.index], meters: km(p, tg) * 1000 };
-    else mine = { min: etaMinutes(t, km(p, tg)), meters: km(p, tg) * 1000 };
+    if (tg.index >= 0) {
+      mine = tg.index < next ? { passed: true } : { min: times[tg.index], meters: km(p, tg) * 1000 };
+      const j = tg.index - (tr?.data.from ?? 0);
+      if (tr?.data.stops?.[j] != null && tr.data.typical?.[j]) slow = tr.data.stops[j] > tr.data.typical[j] * 1.3 + 60;
+    } else if (tr?.data.to != null && tr.key === etaKey(t)) {
+      mine = { min: mins(tr.data.to), meters: km(p, tg) * 1000 };
+      traffic = true;
+      slow = tr.data.toTypical ? tr.data.to > tr.data.toTypical * 1.3 + 60 : false;
+    } else mine = { min: etaMinutes(t, km(p, tg)), meters: km(p, tg) * 1000 };
   }
-  return { st, p, next, times, tg, mine };
+  return { st, p, next, times, tg, mine, traffic, slow };
+}
+
+// Busca a chegada com trânsito no servidor a cada 30 s (o servidor também guarda por 25 s).
+let etaBusy = false;
+function etaKey(t) {
+  const tg = target(t);
+  return t.id + ":" + (tg && tg.index < 0 ? tg.lat.toFixed(3) + "," + tg.lng.toFixed(3) : "s");
+}
+async function refreshEta(t) {
+  if (!S.mapCfg?.traffic || !t?.position || etaBusy || document.visibilityState !== "visible") return;
+  const key = etaKey(t);
+  if (S.eta?.key === key && Date.now() - S.eta.at < 30000) return;
+  etaBusy = true;
+  const tg = target(t);
+  let data = null;
+  try {
+    data = (await api("eta", { trip: t.id, ...(tg && tg.index < 0 ? { to: { lat: tg.lat, lng: tg.lng } } : {}) })).eta;
+  } catch {
+    // Sem resposta: fica a estimativa normal e tenta de novo daqui a 30 s.
+  } finally {
+    etaBusy = false;
+  }
+  S.eta = { key, trip: t.id, at: Date.now(), data };
+  if (data && S.tab === "agora" && focusTrip()?.id === t.id) updateNow();
 }
 
 // ---------- Mapa ----------
+// Leaflet com o mapa do Mapbox (quando há token) ou o OpenStreetMap em tom mais calmo.
+// O ônibus desliza entre as posições do GPS seguindo o traçado da linha e aponta para onde vai;
+// a linha forte mostra o caminho que falta até o seu ponto.
 let map = null,
+  tiles = null,
   layer = null,
+  live = null,
+  bus = null,
+  anim = 0,
   lastSig = "",
+  fittedFor = "",
   userMoved = false;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const isDark = () => document.documentElement.dataset.theme === "dark";
+const mapColors = (dark) =>
+  dark
+    ? { ahead: "#e8c48f", casing: "#12100e", route: "#7d6f5c", stop: "#c8a06a", stopFill: "#1b1815" }
+    : { ahead: "#0f4c3a", casing: "#ffffff", route: "#b9a888", stop: "#0f4c3a", stopFill: "#ffffff" };
+
+function setTiles() {
+  if (!map) return;
+  if (tiles) tiles.remove();
+  const c = S.mapCfg?.tiles ? S.mapCfg : null;
+  tiles = L.tileLayer(c ? (isDark() && c.tilesDark) || c.tiles : "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    tileSize: c?.tileSize || 256,
+    zoomOffset: c?.zoomOffset || 0,
+    attribution: c ? c.attribution : "© OpenStreetMap",
+    // O site usa no-referrer; OpenStreetMap e tokens restritos do Mapbox exigem Referer. Enviamos só a origem.
+    referrerPolicy: "strict-origin-when-cross-origin",
+  }).addTo(map);
+  const el = map.getContainer();
+  el.classList.toggle("map-osm", !c);
+  el.classList.toggle("map-own-dark", !!c?.tilesDark);
+}
+document.addEventListener("rfp:theme", () => {
+  setTiles();
+  lastSig = "";
+  if (S.D && S.tab === "agora") updateNow();
+});
+
 function initMap() {
   if (map) {
     map.remove();
     map = null;
   }
+  cancelAnimationFrame(anim);
+  bus = null;
+  tiles = null;
   lastSig = "";
+  fittedFor = "";
   userMoved = false;
   if (!window.L || !$("#map")) return;
-  map = L.map("map", { zoomControl: false, attributionControl: true, preferCanvas: true }).setView([-3.1, -60.0], 12);
-  L.tileLayer(S.mapCfg?.tiles || "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: S.mapCfg?.tiles ? S.mapCfg.attribution : "© OpenStreetMap",
-    // O site usa no-referrer; o OpenStreetMap recusa tiles sem Referer. Enviamos só a origem.
-    referrerPolicy: "strict-origin-when-cross-origin",
-  }).addTo(map);
+  map = L.map("map", { zoomControl: false, attributionControl: true, preferCanvas: false, zoomSnap: 0.25 }).setView([-3.1, -60.0], 12);
+  setTiles();
   layer = L.layerGroup().addTo(map);
-  map.on("dragstart zoomstart", (e) => {
-    if (e.hard !== false) userMoved = true;
-  });
+  live = L.layerGroup().addTo(map);
+  // Só gestos da pessoa param o "seguir o ônibus"; zoom e enquadramento automáticos não contam.
+  map.on("dragstart", () => (userMoved = true));
+  map.getContainer().addEventListener("wheel", () => (userMoved = true), { passive: true });
+  map.getContainer().addEventListener("touchstart", (e) => e.touches.length > 1 && (userMoved = true), { passive: true });
 }
+
+// Projeta um ponto no traçado: segmento, ponto mais próximo, distância até ele e km percorridos (along).
+function project(path, p) {
+  let best = null,
+    along = 0;
+  const kx = Math.cos((p.lat * Math.PI) / 180);
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i],
+      b = path[i + 1];
+    const dx = (b[1] - a[1]) * kx,
+      dy = b[0] - a[0],
+      l2 = dx * dx + dy * dy;
+    const f = l2 ? Math.max(0, Math.min(1, ((p.lng - a[1]) * kx * dx + (p.lat - a[0]) * dy) / l2)) : 0;
+    const q = { lat: a[0] + (b[0] - a[0]) * f, lng: a[1] + (b[1] - a[1]) * f };
+    const seg = km({ lat: a[0], lng: a[1] }, { lat: b[0], lng: b[1] });
+    const d = km(p, q);
+    if (!best || d < best.d) best = { i, q, d, along: along + seg * f };
+    along += seg;
+  }
+  return best;
+}
+const routePath = (r) => (Array.isArray(r?.path) && r.path.length > 1 ? r.path : null);
+function bearing(a, b) {
+  const k = Math.PI / 180,
+    y = Math.sin((b.lng - a.lng) * k) * Math.cos(b.lat * k),
+    x = Math.cos(a.lat * k) * Math.sin(b.lat * k) - Math.sin(a.lat * k) * Math.cos(b.lat * k) * Math.cos((b.lng - a.lng) * k);
+  return (Math.atan2(y, x) / k + 360) % 360;
+}
+
+// Chegada com trânsito ainda válida para esta viagem (até 2 min).
+function trafficFor(t) {
+  const e = S.eta;
+  return e && e.trip === t.id && e.data && Date.now() - e.at < 120000 ? e : null;
+}
+
+// Caminho que falta: do ônibus até o seu ponto (ou até o fim da linha), pelas ruas quando possível.
+function aheadLine(t, r, st, tg) {
+  const p = t.position;
+  const dest = tg || (t.boarded && st.length ? st.at(-1) : null);
+  if (!p || !dest) return null;
+  const tr = trafficFor(t);
+  // A rota com trânsito vai até o destino pedido (localização) ou até o último ponto.
+  const base = tr?.data?.path?.length > 1 ? tr.data.path : routePath(r);
+  if (!base) return null;
+  const a = project(base, p),
+    b = project(base, dest);
+  if (!a || !b || a.d > 0.3 || b.d > 0.3 || b.along <= a.along) return null;
+  return [[a.q.lat, a.q.lng], ...base.slice(a.i + 1, b.i + 1), [b.q.lat, b.q.lng]];
+}
+
+function busClass(t) {
+  const s = status(t);
+  return s.cls === "live" ? "" : s.cls === "late" ? "stale" : "offline";
+}
+function setHeading(deg) {
+  if (!bus) return;
+  bus.heading = deg;
+  const el = bus.getElement()?.querySelector(".hd");
+  if (el) {
+    el.style.transform = "rotate(" + Math.round(deg) + "deg)";
+    el.classList.add("on");
+  }
+}
+function slide(pts) {
+  cancelAnimationFrame(anim);
+  const acc = [0];
+  for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + km(pts[i - 1], pts[i]));
+  const total = acc.at(-1);
+  // Saltos grandes (sinal perdido) não animam; o resto leva quase o intervalo entre posições.
+  const dur = reduceMotion.matches || total > 1.5 || document.visibilityState !== "visible" ? 0 : 4600;
+  const t0 = performance.now();
+  const step = (now) => {
+    if (!bus) return;
+    const f = dur ? Math.min(1, (now - t0) / dur) : 1;
+    const d = total * f;
+    let i = 1;
+    while (i < pts.length - 1 && acc[i] < d) i++;
+    const a = pts[i - 1],
+      b = pts[i],
+      k = acc[i] - acc[i - 1] ? (d - acc[i - 1]) / (acc[i] - acc[i - 1]) : 1;
+    bus.setLatLng([a.lat + (b.lat - a.lat) * k, a.lng + (b.lng - a.lng) * k]);
+    if (km(a, b) > 0.004) setHeading(bearing(a, b));
+    if (f < 1) anim = requestAnimationFrame(step);
+  };
+  anim = requestAnimationFrame(step);
+}
+function placeBus(t, r) {
+  const p = t?.position;
+  if (!p) {
+    if (bus) map.removeLayer(bus);
+    bus = null;
+    return null;
+  }
+  const path = routePath(r);
+  const pr = path ? project(path, p) : null;
+  const onRoad = pr && pr.d < 0.04;
+  // Com o GPS a até 40 m do traçado, o ônibus "gruda" na rua, como nos apps de corrida.
+  const goal = onRoad ? pr.q : { lat: p.lat, lng: p.lng };
+  const cls = busClass(t);
+  if (!bus || bus.trip !== t.id) {
+    if (bus) map.removeLayer(bus);
+    bus = L.marker([goal.lat, goal.lng], {
+      icon: L.divIcon({
+        html: '<div class="busm"><span class="hd"><i></i></span><div class="bus ' + cls + '">' + ICON.bus + "</div></div>",
+        className: "",
+        iconSize: [48, 48],
+        iconAnchor: [24, 24],
+      }),
+      keyboard: false,
+      zIndexOffset: 1000,
+    })
+      .bindTooltip("Ônibus " + E(t.vehicle))
+      .addTo(map);
+    Object.assign(bus, { trip: t.id, at: goal, pr: onRoad ? pr : null, heading: null });
+    // Sem movimento ainda: aponta para o próximo trecho do traçado.
+    if (onRoad && pr.i + 1 < path.length) setHeading(bearing(goal, { lat: path[pr.i + 1][0], lng: path[pr.i + 1][1] }));
+    return goal;
+  }
+  const el = bus.getElement()?.querySelector(".bus");
+  if (el) el.className = "bus " + cls;
+  const from = bus.at;
+  if (km(from, goal) < 0.003) return goal;
+  let pts = [from, goal];
+  // Pelo traçado quando os dois pontos estão nele e o avanço faz sentido (sem atalhos nem ré).
+  if (onRoad && bus.pr && pr.along >= bus.pr.along && pr.along - bus.pr.along < km(from, goal) * 3 + 0.3)
+    pts = [from, ...path.slice(bus.pr.i + 1, pr.i + 1).map(([lat, lng]) => ({ lat, lng })), goal];
+  bus.pr = onRoad ? pr : null;
+  bus.at = goal;
+  slide(pts);
+  return goal;
+}
+
 function drawMap(t, routeOnly) {
   if (!map) return;
   const r = t ? routeOf(t.route_id) : routeOnly;
   const st = t?.stops || r?.stops || [];
   const tg = t ? target(t) : null;
-  const sig = JSON.stringify([t?.id, t?.position, st.length, tg, routeOnly?.id]);
-  if (sig === lastSig) return;
-  lastSig = sig;
-  layer.clearLayers();
-  const xy = [];
-  const dark = document.documentElement.dataset.theme === "dark";
-  const lineColor = dark ? "#c8a06a" : "#4b1f3f";
-  if (Array.isArray(r?.path) && r.path.length > 1) L.polyline(r.path, { color: lineColor, weight: 5, opacity: 0.8 }).addTo(layer);
-  else if (st.length > 1)
-    L.polyline(
-      st.map((p) => [p.lat, p.lng]),
-      { color: lineColor, weight: 3, dashArray: "6 8", opacity: 0.7 },
-    ).addTo(layer);
+  const dark = isDark();
+  const C = mapColors(dark);
+  const path = routePath(r);
+  const sig = JSON.stringify([t?.id, r?.id, st.length, tg, dark, path?.length, S.gpsPoint, t?.boarded]);
   const mineIdx = tg?.index ?? -1;
-  st.forEach((p, i) => {
-    xy.push([p.lat, p.lng]);
-    L.circleMarker([p.lat, p.lng], {
-      radius: i === mineIdx ? 9 : 6,
-      color: "#fff",
-      weight: 2,
-      fillColor: i === mineIdx ? "#f29e1f" : lineColor,
-      fillOpacity: 1,
-    })
-      .bindTooltip(E(p.name))
-      .addTo(layer);
-  });
-  if (S.gpsPoint) {
-    xy.push([S.gpsPoint.lat, S.gpsPoint.lng]);
-    L.circleMarker([S.gpsPoint.lat, S.gpsPoint.lng], { radius: 9, color: "#fff", weight: 3, fillColor: "#f29e1f", fillOpacity: 1 })
-      .bindTooltip("Você")
-      .addTo(layer);
+  if (sig !== lastSig) {
+    lastSig = sig;
+    layer.clearLayers();
+    // Linha inteira, discreta; o trecho que falta vem por cima, forte.
+    const line = path || (st.length > 1 ? st.map((p) => [p.lat, p.lng]) : null);
+    if (line) {
+      L.polyline(line, { color: C.casing, weight: 8, opacity: 0.9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(layer);
+      L.polyline(line, { color: C.route, weight: 4, opacity: 0.95, lineCap: "round", lineJoin: "round", dashArray: path ? null : "2 9", interactive: false }).addTo(layer);
+    }
+    st.forEach((p, i) => {
+      if (i === mineIdx) return;
+      L.circleMarker([p.lat, p.lng], { radius: 5, color: C.stop, weight: 3, fillColor: C.stopFill, fillOpacity: 1 })
+        .bindTooltip(E(p.name))
+        .addTo(layer);
+    });
+    // Seu ponto (ou você): pino laranja pulsando.
+    const pin = tg ? [tg.lat, tg.lng] : null;
+    if (pin)
+      L.marker(pin, { icon: L.divIcon({ html: '<div class="pin"></div>', className: "", iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false })
+        .bindTooltip(tg.index >= 0 ? "Seu ponto: " + E(tg.name) : "Você")
+        .addTo(layer);
   }
+  live.clearLayers();
   if (t?.position) {
-    const p = t.position;
-    const s = status(t);
-    xy.push([p.lat, p.lng]);
-    L.marker([p.lat, p.lng], {
-      icon: L.divIcon({
-        html: '<div class="bus ' + (s.cls === "live" ? "" : s.cls === "late" ? "stale" : "offline") + '">' + ICON.bus + "</div>",
-        className: "",
-        iconSize: [40, 40],
-        iconAnchor: [20, 20],
-      }),
-      keyboard: false,
-    })
-      .bindTooltip("Ônibus " + E(t.vehicle))
-      .addTo(layer);
+    const ahead = aheadLine(t, r, st, tg);
+    if (ahead) {
+      L.polyline(ahead, { color: C.casing, weight: 11, opacity: 1, lineCap: "round", lineJoin: "round", interactive: false }).addTo(live);
+      L.polyline(ahead, { color: C.ahead, weight: 6, opacity: 1, lineCap: "round", lineJoin: "round", interactive: false }).addTo(live);
+    }
   }
-  if (!userMoved && xy.length) {
-    if (xy.length === 1) map.setView(xy[0], 15);
-    else map.fitBounds(xy, { padding: [36, 36], maxZoom: 16 });
+  const busAt = placeBus(t, r);
+  // Enquadra uma vez por viagem/destino: ônibus + seu ponto; sem ônibus, a linha toda.
+  const fitKey = [t?.id || routeOnly?.id || "", mineIdx, tg ? "t" : "", busAt ? "b" : ""].join(":");
+  const xy = [];
+  if (busAt) xy.push([busAt.lat, busAt.lng]);
+  if (tg) xy.push([tg.lat, tg.lng]);
+  if (!busAt) st.forEach((p) => xy.push([p.lat, p.lng]));
+  if (userMoved || !xy.length) return;
+  if (fittedFor !== fitKey) {
+    // Durante uma animação de zoom o Leaflet ignora outro enquadramento: tenta de novo quando ela acabar.
+    if (map._animatingZoom) {
+      map.once("zoomend", () => S.tab === "agora" && updateNow());
+      return;
+    }
+    fittedFor = fitKey;
+    if (xy.length === 1) map.setView(xy[0], 15, { animate: !reduceMotion.matches });
+    else map.fitBounds(xy, { paddingTopLeft: [48, 64], paddingBottomRight: [64, 48], maxZoom: 16, animate: !reduceMotion.matches });
+  } else if (busAt && !map.getBounds().pad(-0.04).contains([busAt.lat, busAt.lng])) {
+    // O ônibus chegou na borda: reenquadra ônibus e destino com um deslize suave.
+    if (xy.length > 1) map.flyToBounds(xy, { paddingTopLeft: [48, 64], paddingBottomRight: [64, 48], maxZoom: 16, duration: 1.2, animate: !reduceMotion.matches });
+    else map.panTo([busAt.lat, busAt.lng], { animate: !reduceMotion.matches, duration: 1.2 });
   }
 }
 
@@ -347,7 +573,7 @@ function renderNow(m) {
     initMap();
     $("#recenter").onclick = () => {
       userMoved = false;
-      lastSig = "";
+      fittedFor = "";
       updateNow();
     };
   }
@@ -362,6 +588,7 @@ function updateNow() {
     bindRide(t);
     drawMap(t);
     alertIfClose(t);
+    refreshEta(t);
     return;
   }
   const ts = trips();
@@ -451,12 +678,16 @@ function rideHtml(t) {
     '<p class="lead">' + lead + "</p>" +
     '<p class="big' + (isWord ? " word" : "") + '">' + big + "</p>" +
     '<div class="meta"><span class="state ' + s.cls + '"><i></i>' + E(s.label) + "</span>" +
+    (info.traffic && !t.boarded && info.p ? '<span class="traffic' + (info.slow ? " slow" : "") + '">' + (info.slow ? "Trânsito lento" : "Com trânsito") + "</span>" : "") +
     "<span>" + E(t.route) + '</span><span class="vehicle">' + E(t.vehicle) + "</span></div></div>" +
     (t.boarded ? "" : stopSelect(r || { id: t.route_id, stops: info.st }, S.gpsPoint ? -2 : myStopIndex(t.route_id))) +
     stopsHtml(info.st, info.next, info.times, info.tg?.index ?? -1) +
     (t.boarded ? "" : '<button class="btn action" id="toboard">' + ICON.qr.replace("<svg", '<svg width="22" height="22"') + "Embarcar com o QR do ônibus</button>") +
     (trips().filter((x) => x.route_id === t.route_id).length > 1 ? '<button class="link" id="otherbus">Ver outro ônibus desta linha</button>' : "") +
-    '<p class="fineprint">Tempos aproximados pela posição do GPS do ônibus; o trânsito pode mudar o horário. ' +
+    '<p class="fineprint">' +
+    (info.traffic
+      ? "Tempos calculados com o trânsito de agora, pela posição do GPS do ônibus. "
+      : "Tempos aproximados pela posição do GPS do ônibus; o trânsito pode mudar o horário. ") +
     (t.passengers || 0) + (t.passengers === 1 ? " pessoa embarcou" : " pessoas embarcaram") + " nesta viagem.</p>"
   );
 }
