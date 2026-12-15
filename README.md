@@ -8,7 +8,8 @@ Nomes internos (tabelas `rf_*`, variável `ROTAFLOW_CREATE_KEY`, chaves de sess�
 
 ## Portais
 
-- Motorista, passageiro e transportadora: `/`
+- Motorista e transportadora: `/`
+- Passageiro: `/passageiro/` (site próprio, instalável no celular; o passageiro que entra por `/` é levado para lá)
 - Empresa contratante: `/contratante.html`
 
 ## Arquitetura
@@ -49,7 +50,7 @@ O passageiro vê a chegada prevista: distância em linha reta até a parada x 1,
 
 ## Embarque por QR code
 
-Em Frota, o administrador gera o QR de embarque de cada veículo e imprime o cartão para colar no ônibus. O QR abre `https://seu-site/#embarque=CODIGO`: a câmera do celular abre o app, o passageiro entra (se ainda não estiver logado) e o embarque é registrado. No app, o botão “Ler QR do ônibus” usa a câmera onde o navegador permite (Android/Chrome) e sempre aceita o código de 8 caracteres digitado. Se o passageiro compartilhar a localização e o GPS do veículo estiver atualizado, o embarque só é aceito a até 1 km do veículo. “Trocar código” invalida o QR impresso. Exige a migração 003 (`npm run migrate`).
+Em Frota, o administrador gera o QR de embarque de cada veículo e imprime o cartão para colar no ônibus. O QR abre `https://seu-site/passageiro/#embarque=CODIGO` (QRs antigos com `/#embarque=` são redirecionados): a câmera do celular abre o site do passageiro, o passageiro entra (se ainda não estiver logado) e o embarque é registrado. No app, o botão “Ler QR do ônibus” usa a câmera onde o navegador permite (Android/Chrome) e sempre aceita o código de 8 caracteres digitado. Se o passageiro compartilhar a localização e o GPS do veículo estiver atualizado, o embarque só é aceito a até 1 km do veículo. “Trocar código” invalida o QR impresso. Exige a migração 003 (`npm run migrate`).
 
 ## Mapa próprio e rotas pelas ruas (opcionais)
 
@@ -63,3 +64,14 @@ O GPS web depende de página aberta e permissões do navegador; não há garanti
 ## Origem deste snapshot
 
 Frontend recuperado do deploy 2.1.1; funções de backend recuperadas a partir do código utilizado para os deploys anteriores, pois a consulta de arquivos fonte na Vercel devolveu conteúdo truncado. O esquema reproduz as migrações da série 2.x. Não foi feita restauração de dados de produção.
+
+## Site do passageiro (`/passageiro/`)
+
+Feito para o celular, com a marca Igarapé e modo escuro (automático, claro ou escuro). Usa a mesma API (`/api/session`); a única mudança no servidor é o campo `boarded` em cada viagem do `data`.
+
+- **Agora**: mapa com o ônibus e, embaixo, quanto falta para chegar ao ponto escolhido (ou à localização atual). Vibra e avisa quando o ônibus está a 3 min ou 500 m. A bordo, mostra o tempo até o fim da linha.
+- **Linhas**: todas as linhas da empresa; a escolhida fica salva no aparelho.
+- **Embarcar**: QR pela câmera (onde o navegador tem BarcodeDetector) ou código digitado; se o ônibus não tiver QR, registra o embarque no ônibus em foco.
+- **Conta**: tema, relatar problema, instalar na tela inicial e sair.
+
+Atualiza a cada 5 s só com a tela visível. O ponto e a localização do passageiro ficam no aparelho. Se um motorista ou administrador entrar por ali, é levado para `/`.

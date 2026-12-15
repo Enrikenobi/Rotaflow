@@ -1,5 +1,5 @@
 // Service worker do Igarapé: abre o app sem sinal. Nunca guarda respostas da API.
-const VERSION = "igarape-2.4.0";
+const VERSION = "igarape-2.6.0";
 const SHELL = [
   "/",
   "/index.html",
@@ -15,6 +15,10 @@ const SHELL = [
   "/logo.svg",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
+  "/passageiro/index.html",
+  "/passageiro/passageiro.css",
+  "/passageiro/passageiro.js",
+  "/passageiro/manifest.webmanifest",
 ];
 
 self.addEventListener("install", (e) => {

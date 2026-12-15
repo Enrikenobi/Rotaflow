@@ -123,7 +123,14 @@ const get = (id) => document.getElementById(id).value,
     headers.map((x) => "<th>" + x + "</th>").join("") +
     "</tr></thead><tbody>" +
     (rows.length
-      ? rows.map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("")
+      ? rows
+          .map(
+            (r) =>
+              "<tr>" +
+              r.map((c, i) => '<td data-label="' + E(String(headers[i] ?? "").replace(/<[^>]*>/g, "")) + '">' + c + "</td>").join("") +
+              "</tr>",
+          )
+          .join("")
       : '<tr><td colspan="' + headers.length + '">Nenhum registro.</td></tr>') +
     "</tbody></table></div>";
 function bind(id, fn) {
@@ -192,10 +199,13 @@ function initMap() {
     $("#map").textContent = "Mapa indisponível. Consulte os indicadores GPS.";
     return;
   }
+  $("#map").textContent = "";
   map = L.map("map", { preferCanvas: true }).setView([-3.1, -60.0], 12);
   L.tileLayer(mapCfg?.tiles || "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: mapCfg?.tiles ? mapCfg.attribution : "© OpenStreetMap contributors",
+    // O site usa no-referrer; o OpenStreetMap recusa tiles sem Referer. Enviamos só a origem.
+    referrerPolicy: "strict-origin-when-cross-origin",
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on("dragstart", () => {
@@ -313,7 +323,7 @@ function auth(setup = false) {
   document.body.className = "role-auth";
   $("#shell").style.display = "block";
   $("#nav").classList.add("hidden");
-  $("#head").textContent = "v2.4 • Mobilidade";
+  $("#head").textContent = "v2.6 • Mobilidade";
   $("#app").innerHTML =
     '<div class="auth card stack"><div class="authhero"><div class="eyebrow">IGARAPÉ / MOBILIDADE CORPORATIVA</div><h2>Conectamos pessoas e caminhos.</h2><p>Transporte corporativo com mais previsibilidade.</p></div><div class="eyebrow">ACESSO SEGURO</div><h1>' +
     (setup ? "Criar empresa" : "Bem-vindo ao Igarapé") +
@@ -332,7 +342,7 @@ function auth(setup = false) {
     btn(setup ? "Criar conta administrativa" : "Entrar", "login") +
     btn(setup ? "Já tenho conta" : "Cadastrar transportadora", "toggle", "secondary") +
     (!setup
-      ? '<div class="roles"><div class="rolechoice"><b>Motorista</b><small>Minha jornada e GPS</small></div><div class="rolechoice"><b>Passageiro</b><small>Minha rota e embarque</small></div><div class="rolechoice"><b>Transportadora</b><small>Gestão da operação</small></div><a class="rolechoice link" href="/contratante.html"><b>Empresa contratante →</b><small>Portal de serviços</small></a></div>'
+      ? '<div class="roles"><div class="rolechoice"><b>Motorista</b><small>Minha jornada e GPS</small></div><a class="rolechoice link" href="/passageiro/"><b>Passageiro →</b><small>Meu ônibus e embarque</small></a><div class="rolechoice"><b>Transportadora</b><small>Gestão da operação</small></div><a class="rolechoice link" href="/contratante.html"><b>Empresa contratante →</b><small>Portal de serviços</small></a></div>'
       : "") +
     "</div>";
   bind("toggle", () => {
@@ -350,6 +360,7 @@ function auth(setup = false) {
       token = r.token;
       store.setItem("rf2token", token);
       await load();
+      if (toPassengerSite()) return;
       page = D.user.role === "driver" ? "driver" : D.user.role === "passenger" ? "passenger" : "overview";
       render();
       note("Conta conectada.");
@@ -370,17 +381,22 @@ async function load() {
     }
   }
 }
+// Ícones de traço, iguais em qualquer celular (os símbolos Unicode variavam de aparelho para aparelho).
+const svgIco = (d) =>
+  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + d + "</svg>";
 const navIco = {
-  overview: "▦",
-  vehicles: "▣",
-  routes: "⌖",
-  people: "♙",
-  clients: "▤",
-  driver: "◉",
-  history: "◷",
-  incidents: "△",
-  audit: "✓",
-  passenger: "⌖",
+  overview: svgIco('<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>'),
+  vehicles: svgIco('<rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 18v3m8-3v3M8 15h.01M16 15h.01"/>'),
+  routes: svgIco('<path d="M5 19c4 0 4-5 7-5s3-5 7-5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="9" r="2"/><path d="M5 5h6"/>'),
+  people: svgIco('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.7.7 2.9 2.4 3.5 5.2"/>'),
+  clients: svgIco('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h2m2 0h2M9 11h2m2 0h2M9 15h2m2 0h2M10 21v-3h4v3"/>'),
+  driver: svgIco('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 14.5V21M9.6 11.3 3.3 9.6m11.1 1.7 6.3-1.7"/>'),
+  history: svgIco('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  incidents: svgIco('<path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4m0 4h.01"/>'),
+  audit: svgIco('<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'),
+  passenger: svgIco('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+  logout: svgIco('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>'),
+  more: svgIco('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
 };
 function nav() {
   document.body.className = "role-" + D.user.role;
@@ -409,25 +425,53 @@ function nav() {
           ];
   $("#shell").style.display = "";
   $("#nav").classList.remove("hidden");
+  // No celular a barra inferior mostra 4 atalhos; o resto (e Sair) fica em "Mais".
+  const many = items.length > 4,
+    navBtn = ([k, t], i) =>
+      '<button data-page="' +
+      k +
+      '" class="' +
+      (page === k ? "active" : "") +
+      (many && i >= 4 ? " extra" : "") +
+      '"' +
+      (page === k ? ' aria-current="page"' : "") +
+      '><span class="navico" aria-hidden="true">' +
+      (navIco[k] || "•") +
+      "</span><span>" +
+      t +
+      "</span></button>";
+  $("#nav").classList.toggle("has-more", many);
+  $("#nav").classList.remove("open");
   $("#nav").innerHTML =
     '<div class="caption" style="padding:8px 12px">' +
     E(D.user.org) +
     "</div>" +
+    items.slice(0, 4).map(navBtn).join("") +
+    (many
+      ? '<button id="navmore" class="navmore' +
+        (items.slice(4).some(([k]) => k === page) ? " active" : "") +
+        '" aria-expanded="false"><span class="navico" aria-hidden="true">' +
+        navIco.more +
+        "</span><span>Mais</span></button>"
+      : "") +
+    '<div class="navextra">' +
     items
-      .map(
-        ([k, t]) =>
-          '<button data-page="' +
-          k +
-          '" class="' +
-          (page === k ? "active" : "") +
-          '"><span class="navico" aria-hidden="true">' +
-          (navIco[k] || "•") +
-          "</span><span>" +
-          t +
-          "</span></button>",
-      )
+      .slice(4)
+      .map((x, i) => navBtn(x, i + 4))
       .join("") +
-    '<button id="logout"><span class="navico">↪</span><span>Sair</span></button>';
+    '<button id="logout" class="' +
+    (many ? "extra" : "") +
+    '"><span class="navico" aria-hidden="true">' +
+    navIco.logout +
+    "</span><span>Sair</span></button></div>";
+  // Toque fora do painel "Mais" (no fundo escurecido) fecha o painel.
+  $("#nav").onclick = (e) => {
+    if (e.target === e.currentTarget) $("#nav").classList.remove("open");
+  };
+  bind("navmore", (e) => {
+    const open = $("#nav").classList.toggle("open");
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+  });
   $("#head").textContent = D.user.name + " • " + roleName(D.user.role);
   document.querySelectorAll("[data-page]").forEach(
     (b) =>
@@ -1386,7 +1430,7 @@ async function showQr(vehicleId) {
     code = (await api("boardCode", { vehicle: vehicleId })).code;
     v.board_code = code;
   }
-  const url = location.origin + "/#embarque=" + code;
+  const url = location.origin + "/passageiro/#embarque=" + code;
   let svg = "";
   if (window.qrcode) {
     const q = qrcode(0, "M");
@@ -1431,6 +1475,12 @@ async function boardWith(raw) {
   selected = r.trip.id;
   await load();
   render();
+}
+// Passageiro tem um site próprio em /passageiro/. O token segue na mesma aba (sessionStorage).
+function toPassengerSite() {
+  if (D?.user.role !== "passenger") return false;
+  location.replace("/passageiro/");
+  return true;
 }
 // Veio pelo QR antes de entrar na conta: registra o embarque assim que um passageiro entra.
 function pendingBoard() {
@@ -1499,19 +1549,21 @@ setInterval(() => {
   }
 }, 5000);
 (async () => {
+  // QR antigo (/#embarque=) ou passageiro: o embarque agora acontece no site do passageiro.
+  if (boardFromLink) {
+    store.removeItem("rfboard");
+    return location.replace("/passageiro/#embarque=" + encodeURIComponent(boardFromLink));
+  }
   try {
     const ctl = new AbortController();
     setTimeout(() => ctl.abort(), 4000);
     mapCfg = (await (await fetch("/api/session", { cache: "no-store", signal: ctl.signal })).json()).map || null;
   } catch {}
-  if (boardFromLink) {
-    store.setItem("rfboard", boardFromLink);
-    window.history.replaceState(null, "", location.pathname);
-  }
   if (publicCode) return publicView();
   if (token) {
     try {
       await load();
+      if (toPassengerSite()) return;
       page = D.user.role === "driver" ? "driver" : D.user.role === "passenger" ? "passenger" : "overview";
       render();
       pendingBoard();

@@ -14,7 +14,7 @@ export async function data({ sql, user: u }) {
     admin
       ? sql`SELECT id,name,email,role,active FROM rf_users WHERE org_id=${org} ORDER BY name`
       : sql`SELECT id,name,role FROM rf_users WHERE id=${u.id}`,
-    sql`SELECT t.id,t.driver_id,t.vehicle_id,t.route_id,t.started_at,t.ended_at,t.position,t.distance_km,t.point_count,r.name AS route,r.stops,v.code AS vehicle,(SELECT count(*)::int FROM rf_checkins c WHERE c.trip_id=t.id) AS passengers FROM rf_trips t JOIN rf_routes r ON r.id=t.route_id JOIN rf_vehicles v ON v.id=t.vehicle_id WHERE t.org_id=${org} AND (${u.role}='admin' OR (${u.role}='driver' AND t.driver_id=${u.id}) OR (${u.role}='passenger' AND t.ended_at IS NULL)) ORDER BY t.started_at DESC LIMIT 100`,
+    sql`SELECT t.id,t.driver_id,t.vehicle_id,t.route_id,t.started_at,t.ended_at,t.position,t.distance_km,t.point_count,r.name AS route,r.stops,v.code AS vehicle,(SELECT count(*)::int FROM rf_checkins c WHERE c.trip_id=t.id) AS passengers,EXISTS(SELECT 1 FROM rf_checkins c WHERE c.trip_id=t.id AND c.user_id=${u.id}) AS boarded FROM rf_trips t JOIN rf_routes r ON r.id=t.route_id JOIN rf_vehicles v ON v.id=t.vehicle_id WHERE t.org_id=${org} AND (${u.role}='admin' OR (${u.role}='driver' AND t.driver_id=${u.id}) OR (${u.role}='passenger' AND t.ended_at IS NULL)) ORDER BY t.started_at DESC LIMIT 100`,
     sql`SELECT i.id,i.trip_id,i.category,i.description,i.status,i.created_at FROM rf_incidents i WHERE i.org_id=${org} AND (${u.role}='admin' OR i.reporter_id=${u.id}) ORDER BY i.created_at DESC LIMIT 100`,
   ]);
   return [200, { user: u, vehicles, routes, people, trips, incidents }];
