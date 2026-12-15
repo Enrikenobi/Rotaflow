@@ -48,7 +48,8 @@ const ICON = {
 };
 
 const S = {
-  token: local.get("rfp:token") || sessionToken() || "",
+  // O login recém-feito em / (passado pela aba) vale mais que um token antigo guardado aqui.
+  token: sessionToken() || local.get("rfp:token") || "",
   D: null,
   tab: "agora",
   line: local.get("rfp:line") || "",
@@ -75,6 +76,7 @@ async function api(action, body = {}) {
   const d = await r.json().catch(() => ({}));
   if (r.status === 401 && action !== "login") {
     logoutLocal();
+    login("Sua sessão terminou. Entre de novo.");
     throw Error("Sua sessão terminou. Entre de novo.");
   }
   if (!r.ok) throw Error(d.error || "Não foi possível falar com o servidor.");
@@ -161,7 +163,8 @@ function setLine(routeId) {
 // A bordo > escolhida > da minha linha > única rodando.
 function focusTrip() {
   const ts = trips();
-  const aboard = ts.find((t) => t.boarded);
+  // Com dois embarques ativos, vale o ônibus escolhido por último (S.pick).
+  const aboard = ts.find((t) => t.boarded && t.id === S.pick) || ts.find((t) => t.boarded);
   if (aboard) return aboard;
   if (S.pick) {
     const p = ts.find((t) => t.id === S.pick);
@@ -569,7 +572,8 @@ function stopScanner() {
   scanStream = null;
 }
 function renderBoard(m) {
-  const aboard = trips().find((t) => t.boarded);
+  const f = focusTrip();
+  const aboard = f?.boarded ? f : null;
   if (S.justBoarded || aboard) {
     const b = S.justBoarded || { route: aboard.route, vehicle: aboard.vehicle };
     m.innerHTML =
@@ -859,8 +863,8 @@ async function refresh() {
     markTabs();
     if (S.tab === "agora") updateNow();
   } catch (e) {
+    // Sessão expirada já leva ao login dentro de api().
     if (S.token) toast(e.message, "err");
-    else login("Sua sessão terminou. Entre de novo.");
   } finally {
     polling = false;
   }
