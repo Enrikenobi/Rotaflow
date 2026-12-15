@@ -759,9 +759,9 @@ aside .navico svg {
     overflow: visible;
     gap: 0;
     padding: 6px 6px max(8px, env(safe-area-inset-bottom));
-    background: color-mix(in srgb, #fff 94%, transparent);
-    -webkit-backdrop-filter: saturate(1.4) blur(12px);
-    backdrop-filter: saturate(1.4) blur(12px);
+    /* Sem backdrop-filter aqui: ele faria o painel "Mais" e o fundo escurecido se posicionarem
+       pela barra, e não pela tela. */
+    background: #fff;
   }
   aside button {
     flex: 1 1 0;
@@ -926,9 +926,11 @@ aside .navico svg {
   }
 }
 @media (prefers-color-scheme: dark) and (max-width: 800px) {
-  header,
-  aside {
+  header {
     background: color-mix(in srgb, #1b1815 94%, transparent);
+  }
+  aside {
+    background: #1b1815;
   }
   aside.has-more.open .navextra,
   .tablewrap tr {
