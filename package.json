@@ -1,6 +1,6 @@
 {
   "name": "rotaflow-mvp",
-  "version": "2.1.1",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,5 +8,12 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "1.0.2"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "migrate": "node scripts/migrate.js"
   }
 }
