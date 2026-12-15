@@ -1,5 +1,5 @@
 // Service worker do Igarapé: abre o app sem sinal. Nunca guarda respostas da API.
-const VERSION = "igarape-2.3.0";
+const VERSION = "igarape-2.4.0";
 const SHELL = [
   "/",
   "/index.html",
@@ -11,6 +11,7 @@ const SHELL = [
   "/js/contratante.js",
   "/vendor/leaflet/leaflet.css",
   "/vendor/leaflet/leaflet.js",
+  "/vendor/qrcode/qrcode.js",
   "/logo.svg",
   "/manifest.webmanifest",
   "/icons/icon-192.png",

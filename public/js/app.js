@@ -83,6 +83,10 @@ const pageNames = {
   public: "Acompanhar viagem",
 };
 const publicCode = new URLSearchParams(location.hash.slice(1)).get("trip");
+// QR do veículo aponta para /#embarque=CODIGO: a câmera do celular abre o app e faz o check-in.
+let boardFromLink = new URLSearchParams(location.hash.slice(1)).get("embarque") || store.getItem("rfboard") || "",
+  mapCfg = null;
+const fmtCode = (c) => String(c || "").replace(/^(.{4})(.{4})$/, "$1-$2");
 function note(t = "", type = "") {
   $("#notice").innerHTML = t ? '<div class="note ' + type + '">' + E(t) + "</div>" : "";
 }
@@ -189,9 +193,9 @@ function initMap() {
     return;
   }
   map = L.map("map", { preferCanvas: true }).setView([-3.1, -60.0], 12);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  L.tileLayer(mapCfg?.tiles || "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
-    attribution: "© OpenStreetMap contributors",
+    attribution: mapCfg?.tiles ? mapCfg.attribution : "© OpenStreetMap contributors",
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on("dragstart", () => {
@@ -233,7 +237,10 @@ function draw(trips, points = [], focus = false) {
   const xy = [];
   for (const t of trips) {
     const stops = t.stops || [];
-    if (stops.length > 1)
+    const path = D?.routes?.find((r) => r.id === t.route_id)?.path;
+    if (Array.isArray(path) && path.length > 1)
+      L.polyline(path, { color: "#4b1f3f", weight: 4, opacity: 0.75 }).addTo(layer);
+    else if (stops.length > 1)
       L.polyline(
         stops.map((p) => [p.lat, p.lng]),
         { color: "#4b1f3f", weight: 2, dashArray: "5 7", opacity: 0.6 },
@@ -306,7 +313,7 @@ function auth(setup = false) {
   document.body.className = "role-auth";
   $("#shell").style.display = "block";
   $("#nav").classList.add("hidden");
-  $("#head").textContent = "v2.3 • Mobilidade";
+  $("#head").textContent = "v2.4 • Mobilidade";
   $("#app").innerHTML =
     '<div class="auth card stack"><div class="authhero"><div class="eyebrow">IGARAPÉ / MOBILIDADE CORPORATIVA</div><h2>Conectamos pessoas e caminhos.</h2><p>Transporte corporativo com mais previsibilidade.</p></div><div class="eyebrow">ACESSO SEGURO</div><h1>' +
     (setup ? "Criar empresa" : "Bem-vindo ao Igarapé") +
@@ -346,6 +353,7 @@ function auth(setup = false) {
       page = D.user.role === "driver" ? "driver" : D.user.role === "passenger" ? "passenger" : "overview";
       render();
       note("Conta conectada.");
+      pendingBoard();
     }),
   );
 }
@@ -507,14 +515,18 @@ function render() {
       input("Capacidade", "capacity", "44", "number", v.capacity) +
       btn("Salvar veículo", "save") +
       btn("Limpar", "clear", "secondary") +
-      '</div><div class="card">' +
+      '<div id="qrbox"></div></div><div class="card">' +
       table(
         ["Código", "Placa", "Lugares", ""],
         D.vehicles.map((x) => [
           E(x.code),
           E(x.plate),
           E(x.capacity),
-          '<button class="btn secondary" data-edit="' + x.id + '">Editar</button>',
+          '<button class="btn secondary" data-edit="' +
+            x.id +
+            '">Editar</button> <button class="btn secondary" data-qr="' +
+            x.id +
+            '">QR de embarque</button>',
         ]),
       ) +
       "</div></div>";
@@ -538,6 +550,7 @@ function render() {
       render();
     });
     editBindings();
+    document.querySelectorAll("[data-qr]").forEach((b) => (b.onclick = busy(() => showQr(b.dataset.qr))));
   }
   if (page === "routes") {
     const r = D.routes.find((x) => x.id === editId) || {};
@@ -783,9 +796,11 @@ function render() {
       '<div class="card stack"><div id="trips">' +
       tripList(ts) +
       '</div><div id="detail"></div>' +
+      btn("Ler QR do ônibus", "scan") +
+      '<div id="scanbox"></div>' +
       btn("Usar minha localização como ponto", "point", "secondary") +
-      btn("Confirmar embarque", "checkin") +
-      '<p class="foot">O ponto pessoal fica somente neste aparelho. O check-in é autodeclarado.</p></div></div>';
+      btn("Embarquei sem QR", "checkin", "secondary") +
+      '<p class="foot">O ponto pessoal fica somente neste aparelho. O embarque por QR confere se você está perto do veículo.</p></div></div>';
     initMap();
     // Com uma só viagem ativa, já mostra a chegada prevista sem exigir toque.
     if (!selected && ts.length === 1) selected = ts[0].id;
@@ -794,6 +809,7 @@ function render() {
     tripBindings();
     if (sel) detail(sel);
     bind("point", point);
+    bind("scan", openScanner);
     bind(
       "checkin",
       busy(async () => {
@@ -1360,6 +1376,117 @@ async function publicView() {
   await pull();
   setInterval(pull, 5000);
 }
+
+// ---------- Embarque por QR ----------
+async function showQr(vehicleId) {
+  const v = D.vehicles.find((x) => x.id === vehicleId);
+  if (!v) return;
+  let code = v.board_code;
+  if (!code) {
+    code = (await api("boardCode", { vehicle: vehicleId })).code;
+    v.board_code = code;
+  }
+  const url = location.origin + "/#embarque=" + code;
+  let svg = "";
+  if (window.qrcode) {
+    const q = qrcode(0, "M");
+    q.addData(url);
+    q.make();
+    svg = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  }
+  $("#qrbox").innerHTML =
+    '<div class="qrcard" id="qrprint"><div class="qrbrand"><img src="/logo.svg" alt="" width="36" height="36"><b>igarapé</b></div>' +
+    '<div class="qr">' + svg + "</div><p>Aponte a câmera para registrar seu embarque</p>" +
+    '<div class="qrcode">' + E(fmtCode(code)) + "</div><small>Veículo " + E(v.code) + "</small></div>" +
+    btn("Imprimir", "qrprintbtn") +
+    btn("Trocar código (invalida o QR impresso)", "qrrotate", "secondary");
+  bind("qrprintbtn", () => window.print());
+  bind(
+    "qrrotate",
+    busy(async () => {
+      if (!confirm("Trocar o código? O QR já colado no veículo deixa de funcionar.")) return;
+      v.board_code = (await api("boardCode", { vehicle: vehicleId })).code;
+      await showQr(vehicleId);
+    }),
+  );
+}
+function hereNow(timeout = 8000) {
+  return new Promise((ok) => {
+    if (!navigator.geolocation) return ok(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => ok(null),
+      { enableHighAccuracy: true, timeout, maximumAge: 30000 },
+    );
+  });
+}
+async function boardWith(raw) {
+  const m = String(raw).match(/embarque=([0-9A-Za-z-]+)/);
+  const code = (m ? m[1] : String(raw)).toUpperCase().replace(/[^0-9A-Z]/g, "");
+  if (code.length !== 8) throw Error("Código de embarque inválido");
+  const here = await hereNow();
+  const r = await api("qrCheckin", { code, ...(here || {}) });
+  store.removeItem("rfboard");
+  note("Embarque registrado no veículo " + r.trip.vehicle + " (" + r.trip.route + ").");
+  selected = r.trip.id;
+  await load();
+  render();
+}
+// Veio pelo QR antes de entrar na conta: registra o embarque assim que um passageiro entra.
+function pendingBoard() {
+  const code = store.getItem("rfboard");
+  if (!code || D?.user.role !== "passenger") return;
+  boardWith(code).catch((e) => {
+    store.removeItem("rfboard");
+    note(e.message, "err");
+  });
+}
+let scanStream = null;
+function stopScanner() {
+  if (scanStream) scanStream.getTracks().forEach((t) => t.stop());
+  scanStream = null;
+}
+async function openScanner() {
+  const box = $("#scanbox");
+  if (!box) return;
+  stopScanner();
+  const typed =
+    '<label>Ou digite o código do ônibus<input id="boardcode" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters"></label>' +
+    btn("Registrar embarque", "boardtyped");
+  const canScan = "BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia;
+  box.innerHTML = (canScan ? '<video id="scanvideo" playsinline muted></video>' : "") + typed;
+  bind(
+    "boardtyped",
+    busy(async () => {
+      stopScanner();
+      await boardWith(get("boardcode"));
+    }),
+  );
+  if (!canScan) return;
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const video = $("#scanvideo");
+    video.srcObject = scanStream;
+    await video.play();
+    const detector = new BarcodeDetector({ formats: ["qr_code"] });
+    const tick = async () => {
+      if (!scanStream || !document.body.contains(video)) return stopScanner();
+      try {
+        const [hit] = await detector.detect(video);
+        if (hit) {
+          stopScanner();
+          return busy(() => boardWith(hit.rawValue))();
+        }
+      } catch {}
+      setTimeout(tick, 300);
+    };
+    tick();
+  } catch {
+    stopScanner();
+    $("#scanvideo")?.remove();
+    note("Câmera indisponível. Digite o código impresso abaixo do QR.", "warn");
+  }
+}
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") lock();
 });
@@ -1372,12 +1499,22 @@ setInterval(() => {
   }
 }, 5000);
 (async () => {
+  try {
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 4000);
+    mapCfg = (await (await fetch("/api/session", { cache: "no-store", signal: ctl.signal })).json()).map || null;
+  } catch {}
+  if (boardFromLink) {
+    store.setItem("rfboard", boardFromLink);
+    window.history.replaceState(null, "", location.pathname);
+  }
   if (publicCode) return publicView();
   if (token) {
     try {
       await load();
       page = D.user.role === "driver" ? "driver" : D.user.role === "passenger" ? "passenger" : "overview";
       render();
+      pendingBoard();
       return;
     } catch {
       token = "";

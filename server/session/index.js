@@ -2,6 +2,8 @@ import { createHandler, fail } from "../http.js";
 import { VERSION } from "../util.js";
 import * as admin from "./admin.js";
 import * as auth from "./auth.js";
+import * as boarding from "./boarding.js";
+import { mapConfig } from "../routing.js";
 import * as trips from "./trips.js";
 
 // Ações de quem já entrou. `role: "admin"` exige administrador; `trip: true` carrega a viagem de body.trip.
@@ -14,6 +16,8 @@ const ROUTES = {
   userStatus: { fn: admin.userStatus, role: "admin" },
   resolve: { fn: admin.resolve, role: "admin" },
   audit: { fn: admin.auditLog, role: "admin" },
+  boardCode: { fn: boarding.boardCode, role: "admin" },
+  qrCheckin: { fn: boarding.qrCheckin },
   start: { fn: trips.start },
   shareRotate: { fn: trips.shareRotate, trip: true },
   points: { fn: trips.points, trip: true },
@@ -37,7 +41,7 @@ export default createHandler({
   requiredEnv: ["DATABASE_URL", "ROTAFLOW_CREATE_KEY"],
   health: async (sql) => {
     await sql`SELECT 1 FROM rf_orgs LIMIT 1`;
-    return { ready: true, database: "connected", version: VERSION };
+    return { ready: true, database: "connected", version: VERSION, map: mapConfig() };
   },
   actions: { setup: auth.setup, login: auth.login, share: trips.share },
   fallback: authenticated,

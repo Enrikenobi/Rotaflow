@@ -1,4 +1,5 @@
 import { createHandler, fail } from "../http.js";
+import { mapConfig } from "../routing.js";
 import { allow, bearer, checkPassword, clean, clientIp, email, hash, hashPassword, isEmail, isId, isPassword, newId, VERSION } from "../util.js";
 
 async function login({ sql, req, body: b }) {
@@ -100,7 +101,7 @@ export default createHandler({
   requiredEnv: ["DATABASE_URL"],
   health: async (sql) => {
     await sql`SELECT 1 FROM rf_clients LIMIT 1`;
-    return { ready: true, version: VERSION };
+    return { ready: true, version: VERSION, map: mapConfig() };
   },
   actions: { login, logout, data, list, create, assign },
   fallback: async () => fail(400, "Ação inválida"),

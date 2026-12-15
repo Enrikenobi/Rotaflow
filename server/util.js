@@ -1,6 +1,6 @@
 import { randomBytes, createHash, scryptSync, timingSafeEqual } from "node:crypto";
 
-export const VERSION = "2.3.0";
+export const VERSION = "2.4.0";
 
 export const newId = () => randomBytes(18).toString("base64url");
 export const hash = (x) => createHash("sha256").update(String(x)).digest("hex");

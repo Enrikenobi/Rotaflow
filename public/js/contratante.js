@@ -1,3 +1,9 @@
+// Mapa próprio (MAP_TILE_URL na Vercel); sem ele, OpenStreetMap.
+let mapCfg = null;
+fetch("/api/contractor", { cache: "no-store" })
+  .then((r) => r.json())
+  .then((d) => (mapCfg = d.map || null))
+  .catch(() => {});
 const $ = (s) => document.querySelector(s),
   E = (x) =>
     String(x ?? "").replace(
@@ -102,9 +108,9 @@ function render() {
       '<div class="grid mapgrid"><div class="card mapcard"><div class="row"><h2>Veículos das rotas contratadas</h2><span class="pill">GPS REAL</span></div><div class="maptoolbar"><button class="btn secondary" id="fit">Centralizar</button><button class="btn secondary" id="follow">Seguir</button><button class="btn secondary" id="expand">Tela cheia</button></div><div class="map" id="map"></div><p class="foot">© OpenStreetMap · Não destinado à navegação.</p></div><div class="card"><h2>Viagens ativas</h2><div id="trips"></div><div id="detail"></div></div></div>';
     if (window.L) {
       map = L.map("map").setView([-3.1, -60.0], 12);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      L.tileLayer(mapCfg?.tiles || "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: "© OpenStreetMap contributors",
+        attribution: mapCfg?.tiles ? mapCfg.attribution : "© OpenStreetMap contributors",
       }).addTo(map);
       layer = L.layerGroup().addTo(map);
       map.on("dragstart", () => {

@@ -566,7 +566,7 @@ textarea:focus-visible {
 .ride .stops .now span{width:20px;height:20px;background:var(--tucuma);border-color:var(--tucuma);box-shadow:0 0 0 5px #f29e1f40}
 .ride .stops b{font-weight:700;overflow-wrap:anywhere}
 .ride .stops em{font-style:normal;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px;color:var(--muted);white-space:nowrap}
-#checkin{background:var(--tucuma)!important;color:var(--negro);font-size:16px;min-height:52px}
+
 @media(max-width:800px){.role-passenger .mapcard{order:1}}
 
 /* Modo noturno automático (segue o aparelho) */
@@ -590,4 +590,18 @@ textarea:focus-visible {
   .leaflet-overlay-pane path[stroke="#4b1f3f"]{stroke:#c8a06a}
   .leaflet-overlay-pane path[fill="#4b1f3f"]{fill:#c8a06a}
   .rolechoice.link{border-color:#c8a06a}
+}
+
+/* Embarque por QR */
+.qrcard{margin-top:14px;border:2px solid var(--mata);border-radius:20px;padding:18px;text-align:center;background:#fff;color:#1a1714;display:grid;gap:8px;justify-items:center}
+.qrbrand{display:flex;align-items:center;gap:8px;font:800 22px Sora,ui-sans-serif,system-ui,sans-serif;letter-spacing:-.03em}
+.qr{width:min(240px,100%)}.qr svg{width:100%;height:auto;display:block}
+.qrcard p{margin:0;color:#1a1714}
+.qrcode{font:500 28px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em}
+#scanvideo{width:100%;max-height:50vh;border-radius:16px;background:#000;margin:8px 0;object-fit:cover}
+#scan{background:var(--tucuma)!important;color:var(--negro);font-size:16px;min-height:52px}
+@media print{
+  body *{visibility:hidden}
+  #qrprint,#qrprint *{visibility:visible}
+  #qrprint{position:absolute;inset:0;margin:auto;width:12cm;height:fit-content;border-width:3px}
 }
